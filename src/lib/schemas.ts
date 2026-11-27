@@ -121,7 +121,27 @@ export type ItensDaSerieInput = z.infer<typeof itensDaSerieSchema>
 export type ItensComNumeroInput = z.infer<typeof itensComNumeroSchema>
 export type SerieInput = z.infer<typeof serieInputSchema>
 export type ItemInput = z.infer<typeof itemInputSchema>
+/** "A caminho" em lote (0038): os mesmos dados do pedido para todos os desejos selecionados.
+ *  Loja e preço vazios não apagam o que o item já tem; a previsão não pode ser antes do pedido. */
+export const aCaminhoInputSchema = z
+  .object({
+    pedido_em: dataIsoSchema,
+    previsao_chegada: dataIsoSchema.optional().nullable().or(z.literal('')),
+    loja: z.string().trim().max(120).optional().nullable(),
+    preco: z.coerce.number().nonnegative().optional().nullable(),
+  })
+  .refine((d) => !d.previsao_chegada || d.previsao_chegada >= d.pedido_em, {
+    message: 'A previsão de chegada não pode ser antes do pedido',
+    path: ['previsao_chegada'],
+  })
+
+export const aCaminhoLoteSchema = z.object({
+  itemIds: z.array(z.string().uuid()).min(1, 'Selecione ao menos um item').max(500),
+  dados: aCaminhoInputSchema,
+})
+
 export type AdquirirInput = z.infer<typeof adquirirInputSchema>
+export type ACaminhoInput = z.input<typeof aCaminhoInputSchema>
 export type AdquirirLoteInput = z.infer<typeof adquirirLoteSchema>
 export type CriarVolumesInput = z.infer<typeof criarVolumesInputSchema>
 

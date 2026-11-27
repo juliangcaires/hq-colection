@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { Heart } from 'lucide-react'
+import { Heart, Truck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { removerItensEmLote } from '@/app/(app)/itens/actions'
 import { desembrulhar } from '@/lib/resultado'
 import { AdquirirDialog } from '@/components/itens/adquirir-button'
+import { ACaminhoDialog } from '@/components/itens/a-caminho-dialog'
 import { DesejoCard } from '@/components/itens/desejo-card'
 import { DesejosFiltros } from '@/components/itens/desejos-filtros'
 import { DesejosGrupo } from '@/components/itens/desejos-grupo'
@@ -59,6 +60,7 @@ export function DesejosLista({
   const [selecionando, setSelecionando] = useState(false)
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
   const [adquirindo, setAdquirindo] = useState(false)
+  const [marcandoACaminho, setMarcandoACaminho] = useState(false)
   const [removendo, setRemovendo] = useState(false)
   const [isPending, startTransition] = useTransition()
 
@@ -128,6 +130,15 @@ export function DesejosLista({
           </Button>
           <Button className="h-11" disabled={selecionados.size === 0} onClick={() => setAdquirindo(true)}>
             Adquirir {selecionados.size}
+          </Button>
+          <Button
+            variant="outline"
+            className="h-11 gap-1.5"
+            disabled={selecionados.size === 0}
+            onClick={() => setMarcandoACaminho(true)}
+          >
+            <Truck className="size-4" aria-hidden />
+            A caminho{selecionados.size > 0 ? ` (${selecionados.size})` : ''}
           </Button>
           <Button
             variant="destructive"
@@ -218,6 +229,16 @@ export function DesejosLista({
         itemIds={Array.from(selecionados)}
         open={adquirindo}
         onOpenChange={setAdquirindo}
+        onDone={() => {
+          sairDaSelecao()
+          router.refresh()
+        }}
+      />
+
+      <ACaminhoDialog
+        itemIds={Array.from(selecionados)}
+        open={marcandoACaminho}
+        onOpenChange={setMarcandoACaminho}
         onDone={() => {
           sairDaSelecao()
           router.refresh()

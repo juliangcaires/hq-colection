@@ -7,11 +7,13 @@ import { executar } from '@/lib/executar'
 import { ErroDeNegocio } from '@/lib/resultado'
 import {
   adquirirLoteSchema,
+  aCaminhoLoteSchema,
   estadoItemSchema,
   notaSchema,
   candidatoCapaSchema,
   criarVolumesInputSchema,
   itemInputSchema,
+  type ACaminhoInput,
   type AdquirirInput,
   type CriarVolumesInput,
   type ItemInput,
@@ -37,6 +39,7 @@ import { MAX_VOLUMES_DO_LOTE, type VolumeDoLote } from '@/lib/leitura-lote'
 import { lancarErroRpc } from '@/lib/rpc'
 import { alimentarCatalogoComItem } from '@/lib/isbn-supabase'
 import { gravarChaveDoItem } from '@/lib/obra-chaves'
+import { patchACaminho, patchAdquirir } from '@/lib/a-caminho'
 
 function revalidateListagens(itemId?: string) {
   revalidatePath('/colecao')
@@ -161,27 +164,35 @@ export async function deleteItem(id: string) {
 async function marcarAdquiriEmLoteImpl(itemIds: string[], input: AdquirirInput) {
   const parsed = adquirirLoteSchema.parse({ ...input, itemIds })
   const supabase = await createClient()
+  const dados = { ...parsed, data_aquisicao: parsed.data_aquisicao || hojeIso(FUSO_DO_APP) }
 
-  const { data, error } = await supabase
+  // Desejo comum: loja/preço do diálogo (vazio = sem valor), como sempre. A caminho (0038): a compra já tem loja e
+  // preço do pedido, então vazio mantém (igual ao "Chegou"). Dois updates porque o patch muda; cada um filtra o seu.
+  const comuns = await supabase
     .from('itens')
-    .update({
-      estado: 'comprado',
-      preco: parsed.preco ?? null,
-      loja: parsed.loja || null,
-      data_aquisicao: parsed.data_aquisicao || hojeIso(FUSO_DO_APP),
-    })
+    .update(patchAdquirir(dados, false))
     .in('id', parsed.itemIds)
     .eq('estado', 'desejo')
+    .is('pedido_em', null)
     .select('id')
+  if (comuns.error) throw new Error(comuns.error.message)
+  const aCaminho = await supabase
+    .from('itens')
+    .update(patchAdquirir(dados, true))
+    .in('id', parsed.itemIds)
+    .eq('estado', 'desejo')
+    .not('pedido_em', 'is', null)
+    .select('id')
+  if (aCaminho.error) throw new Error(aCaminho.error.message)
 
-  if (error) throw new Error(error.message)
-  if (!data || data.length === 0) {
+  const n = (comuns.data ?? []).length + (aCaminho.data ?? []).length
+  if (n === 0) {
     throw new ErroDeNegocio('Esses itens já não estão na lista de desejos.')
   }
 
   revalidateListagens()
   for (const id of parsed.itemIds) revalidatePath(`/item/${id}`)
-  return (data ?? []).length
+  return n
 }
 
 export async function marcarAdquiriEmLote(itemIds: string[], input: AdquirirInput) {
@@ -215,6 +226,43 @@ async function marcarChegouImpl(itemIds: string[]) {
 
 export async function marcarChegou(itemIds: string[]) {
   return executar(() => marcarChegouImpl(itemIds))
+}
+
+/**
+ * "A caminho" em lote (0038): os desejos selecionados viram "comprei, ainda não chegou" com os mesmos pedido, previsão,
+ * loja e preço. Só age sobre desejos do próprio usuário (o resto é ignorado; volta quantos foram marcados). Quem já está a
+ * caminho tem pedido e previsão atualizados. Loja e preço vazios mantêm o que o item já tem.
+ *
+ * Update direto (como o Adquirir/Chegou), não `item_salvar`: o RPC regrava o item inteiro e as tags, e aqui só mudam
+ * quatro colunas. O gatilho `trg_itens_limpar_presente_a_caminho` da 0038 é `after update of pedido_em`, então a reserva
+ * de presente some do mesmo jeito que pelo formulário.
+ */
+async function marcarACaminhoEmLoteImpl(itemIds: string[], input: ACaminhoInput) {
+  const parsed = aCaminhoLoteSchema.parse({ itemIds, dados: input })
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) throw new ErroDeNegocio('Não autenticado')
+
+  const { data, error } = await supabase
+    .from('itens')
+    .update(patchACaminho(parsed.dados))
+    .in('id', parsed.itemIds)
+    .eq('user_id', user.id)
+    .eq('estado', 'desejo')
+    .select('id')
+  if (error) throw new Error(error.message)
+  if (!data || data.length === 0) throw new ErroDeNegocio('Nenhum dos itens selecionados está na lista de desejos.')
+
+  revalidateListagens()
+  revalidatePath('/series')
+  for (const id of parsed.itemIds) revalidatePath(`/item/${id}`)
+  return data.length
+}
+
+export async function marcarACaminhoEmLote(itemIds: string[], input: ACaminhoInput) {
+  return executar(() => marcarACaminhoEmLoteImpl(itemIds, input))
 }
 
 const avaliacaoSchema = z.object({
