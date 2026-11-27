@@ -23,6 +23,7 @@ type SerieOpcao = { id: string; nome: string; tagIds: string[] }
 const ESTADO_ITEMS = [
   { value: 'todos', label: 'Todos os estados' },
   { value: 'desejo', label: 'Desejo' },
+  { value: 'a_caminho', label: 'A caminho' },
   { value: 'comprado', label: 'Comprado' },
   { value: 'lido', label: 'Lido' },
 ]

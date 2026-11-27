@@ -6,6 +6,9 @@ import { ScrollRestore } from '@/components/ui/scroll-restore'
 import { lerAgruparPorSerie, lerFiltrosDaUrl, lerLimite } from '@/lib/filtros-url'
 import { CarregarMais } from '@/components/itens/carregar-mais'
 import { agruparDesejosPorSerie, lerOrdemDesejos, ordenarDesejos, type OrdemDesejos } from '@/lib/desejos-agrupados'
+import { ordenarACaminho, separarACaminho } from '@/lib/a-caminho'
+import { FUSO_DO_APP, hojeIso } from '@/lib/datas'
+import { ACaminhoSecao } from '@/components/itens/a-caminho-secao'
 
 type SearchParams = {
   ordem?: string
@@ -48,7 +51,8 @@ export default async function DesejosPage({
   const limite = lerLimite(params.limite)
   const ordem = lerOrdemDesejos(params.ordem)
   const agrupar = lerAgruparPorSerie(params.agrupar)
-  const filtros = lerFiltrosDaUrl(params)
+  // Aqui vêm todos os desejos (os "a caminho" inclusos): a tela separa os dois grupos.
+  const filtros = { ...lerFiltrosDaUrl(params), aCaminho: undefined }
 
   const [{ itens: recorte, total }, { data: seriesData }, { data: tagsData }] = await Promise.all([
     listarItensPagina(
@@ -61,12 +65,17 @@ export default async function DesejosPage({
     supabase.from('tags').select('id, nome, tipo, cor').order('nome'),
   ])
 
-  const todos = ordenarDesejos(recorte, ordem)
+  // "A caminho" (comprado, ainda não chegou; 0038) é uma seção à parte, no topo, ordenada pela previsão de chegada.
+  // Todo o resto da tela (contagem, total, prioridade, grade, grupos) fala só dos desejos de verdade.
+  const { aCaminho: aCaminhoBruto, desejos: todos } = separarACaminho(ordenarDesejos(recorte, ordem))
+  const aCaminho = ordenarACaminho(aCaminhoBruto)
+  const totalDesejos = Math.max(0, total - aCaminho.length)
   const grupos = agrupar ? agruparDesejosPorSerie(todos) : null
   // Na grade a lista continua paginada ("Carregar mais"); no modo agrupado vão todos.
   const visiveis = agrupar ? todos : todos.slice(0, limite)
+  const hoje = hojeIso(FUSO_DO_APP)
 
-  const capaMap = urlsDeCapas(visiveis.map((i) => i.capa_url))
+  const capaMap = urlsDeCapas([...aCaminho, ...visiveis].map((i) => i.capa_url))
 
   const series = (seriesData ?? []).map((s) => ({
     id: s.id,
@@ -93,7 +102,7 @@ export default async function DesejosPage({
         <h1 className="font-heading text-[32px] font-extrabold tracking-tight text-foreground">Desejos</h1>
         <div className="flex flex-wrap gap-2 text-sm">
           <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed border-warning px-3 text-warning-text">
-            <strong className="font-heading">{total}</strong> {total === 1 ? 'item' : 'itens'}
+            <strong className="font-heading">{totalDesejos}</strong> {totalDesejos === 1 ? 'item' : 'itens'}
             {agrupar && totalSeries > 0 && (
               <>
                 {' '}em <strong className="font-heading">{totalSeries}</strong> {totalSeries === 1 ? 'série' : 'séries'}
@@ -120,9 +129,17 @@ export default async function DesejosPage({
         ordem={ordem}
         agrupar={agrupar}
         temFiltros={temFiltros}
+        temACaminho={aCaminho.length > 0}
+        topo={<ACaminhoSecao itens={aCaminho} capas={capaMap} hoje={hoje} de={qsDe(params)} />}
       />
 
-      {!agrupar && <CarregarMais params={params} limite={limite} mostrando={visiveis.length} total={total} />}
+      {!agrupar && <CarregarMais params={params} limite={limite} mostrando={visiveis.length} total={totalDesejos} />}
     </div>
   )
+}
+
+/** A mesma origem que a lista usa no Voltar da página do item (a tela com os filtros atuais). */
+function qsDe(params: SearchParams): string {
+  const qs = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => typeof e[1] === 'string')).toString()
+  return qs ? `/desejos?${qs}` : '/desejos'
 }

@@ -63,7 +63,8 @@ export default async function Home() {
     { count: emprestimosAtrasados },
     { count: leiturasDoAnoEmDestaque },
   ] = await Promise.all([
-    supabase.from('itens').select('id', { count: 'exact', head: true }).eq('estado', 'desejo'),
+    // "A caminho" (0038) já foi comprado: não conta como desejo.
+    supabase.from('itens').select('id', { count: 'exact', head: true }).eq('estado', 'desejo').is('pedido_em', null),
     supabase.from('itens').select('id', { count: 'exact', head: true }).eq('estado', 'comprado'),
     supabase.from('itens').select('id', { count: 'exact', head: true }).eq('estado', 'lido'),
     // Variante (outra capa do mesmo volume) conta na estante, mas não em lidos nem no progresso.

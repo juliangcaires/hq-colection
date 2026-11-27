@@ -32,6 +32,8 @@ export function DesejosLista({
   ordem,
   agrupar,
   temFiltros,
+  temACaminho = false,
+  topo = null,
 }: {
   /** Desejos à vista (na grade, os da página atual; no modo agrupado, todos). */
   itens: ItemDeLista[]
@@ -45,6 +47,10 @@ export function DesejosLista({
   agrupar: boolean
   /** Há busca, tipo, série, tag ou "Sem capa" na URL — distingue "lista vazia" de "filtro sem resultado". */
   temFiltros: boolean
+  /** Há itens "a caminho" na seção do topo: a lista vazia de desejos não é "tudo vazio". */
+  temACaminho?: boolean
+  /** Seção "A caminho" (0038): logo abaixo dos filtros, que valem para ela também. Fora da seleção em lote. */
+  topo?: React.ReactNode
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -137,8 +143,14 @@ export function DesejosLista({
         </div>
       )}
 
+      {topo}
+
       {itens.length === 0 ? (
-        temFiltros ? (
+        temACaminho ? (
+          <p className="text-sm text-muted-foreground">
+            {temFiltros ? 'Nenhum outro desejo com esses filtros.' : 'Nenhum outro desejo na lista.'}
+          </p>
+        ) : temFiltros ? (
           <EstadoVazio titulo="Nenhum desejo com esses filtros">
             <Button
               variant="outline"

@@ -38,6 +38,8 @@ type RawItemRow = {
   critica_spoiler: boolean
   melhor_da_serie: boolean
   variante_de: string | null
+  pedido_em: string | null
+  previsao_chegada: string | null
   created_at: string
   updated_at: string
   serie: {
@@ -76,6 +78,8 @@ function toItemComRelacoes(row: RawItemRow): ItemComRelacoes {
 
 export type FiltrosItens = {
   estado?: EstadoItem
+  /** Recorte dos desejos "a caminho" (0038, `pedido_em` preenchido): true = só eles, false = sem eles, ausente = tanto faz. */
+  aCaminho?: boolean
   tipo?: TipoObra
   serieId?: string
   busca?: string
@@ -100,6 +104,8 @@ export async function listarItens(
       .order('id')
 
     if (filtros.estado) query = query.eq('estado', filtros.estado)
+    if (filtros.aCaminho === true) query = query.not('pedido_em', 'is', null)
+    if (filtros.aCaminho === false) query = query.is('pedido_em', null)
     if (filtros.tipo) query = query.eq('tipo', filtros.tipo)
     if (filtros.serieId) query = query.eq('serie_id', filtros.serieId)
     if (filtros.busca) query = query.ilike('titulo', `%${escaparLike(filtros.busca)}%`)
@@ -124,11 +130,11 @@ export async function listarItens(
 /** O que um card de item precisa — sem tags, observações, preço etc. (o payload da lista era 1,1 MB). */
 export type ItemDeLista = Pick<
   ItemComRelacoes,
-  'id' | 'titulo' | 'estado' | 'prioridade' | 'preco' | 'numero_volume' | 'capa_url' | 'serie' | 'variante_de'
+  'id' | 'titulo' | 'estado' | 'prioridade' | 'preco' | 'numero_volume' | 'capa_url' | 'serie' | 'variante_de' | 'pedido_em' | 'previsao_chegada' | 'loja'
 >
 
 const CARD_SELECT =
-  'id, titulo, estado, prioridade, preco, numero_volume, capa_url, variante_de, serie:series(id, nome, tipo, tem_numeracao)'
+  'id, titulo, estado, prioridade, preco, numero_volume, capa_url, variante_de, pedido_em, previsao_chegada, loja, serie:series(id, nome, tipo, tem_numeracao)'
 
 /** Itens por chamada no `.in('id', …)` — URL do PostgREST tem limite de tamanho. */
 const IDS_POR_CONSULTA = 100
@@ -140,6 +146,8 @@ type FiltroBase = Omit<FiltrosItens, 'tagsPorTipo'>
 function aplicarFiltros(query: any, f: FiltroBase): any {
   let q = query
   if (f.estado) q = q.eq('estado', f.estado)
+  if (f.aCaminho === true) q = q.not('pedido_em', 'is', null)
+  if (f.aCaminho === false) q = q.is('pedido_em', null)
   if (f.tipo) q = q.eq('tipo', f.tipo)
   if (f.serieId) q = q.eq('serie_id', f.serieId)
   if (f.busca) q = q.ilike('titulo', `%${escaparLike(f.busca)}%`)

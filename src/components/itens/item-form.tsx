@@ -15,6 +15,9 @@ import { Estrelas } from '@/components/ui/estrelas'
 import { formatarNota } from '@/lib/nota'
 import { TipoBadge } from '@/components/ui/tipo-badge'
 import { AdquirirDialog } from '@/components/itens/adquirir-button'
+import { ChegouButton } from '@/components/itens/chegou-button'
+import { dataBr as dataBrDe, estaACaminho, estaAtrasado, textoDaChegada } from '@/lib/a-caminho'
+import { hojeIso } from '@/lib/datas'
 import { MarcarLidoDialog } from '@/components/itens/marcar-lido-dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
@@ -87,6 +90,11 @@ export function ItemForm({
   const [lidoEm, setLidoEm] = useState(item?.lido_em ?? '')
   const [criticaPrivada, setCriticaPrivada] = useState(item?.critica_privada ?? false)
   const [criticaSpoiler, setCriticaSpoiler] = useState(item?.critica_spoiler ?? false)
+  // "A caminho" (0038): desejo já comprado que ainda não chegou. Só existe com estado desejo; fora dele o pedido gravado
+  // fica como histórico e o formulário não mexe nele.
+  const [aCaminho, setACaminho] = useState(estaACaminho(item))
+  const [pedidoEm, setPedidoEm] = useState(item?.pedido_em ?? '')
+  const [previsaoChegada, setPrevisaoChegada] = useState(item?.previsao_chegada ?? '')
   const [tagsPorTipo, setTagsPorTipo] = useState<Record<TipoTag, TagLite[]>>(() =>
     agruparTagsPorTipo(
       (item?.tagsItem ?? []).map((t) => t.id),
@@ -117,6 +125,7 @@ export function ItemForm({
   const idsTags = (m: Record<TipoTag, TagLite[]>) => Object.values(m).flatMap((ts) => ts.map((t) => t.id).sort())
   const valoresAtuais = JSON.stringify([
     titulo, serieId, numeroVolume, tipo, isbn, estado, prioridade, preco, loja, dataAquisicao, nota, critica, lidoEm, criticaPrivada, criticaSpoiler,
+    aCaminho, pedidoEm, previsaoChegada,
     idsTags(tagsPorTipo),
   ])
   const [valoresIniciais] = useState(valoresAtuais)
@@ -138,6 +147,9 @@ export function ItemForm({
     setLidoEm(item.lido_em ?? '')
     setCriticaPrivada(item.critica_privada ?? false)
     setCriticaSpoiler(item.critica_spoiler ?? false)
+    setACaminho(estaACaminho(item))
+    setPedidoEm(item.pedido_em ?? '')
+    setPrevisaoChegada(item.previsao_chegada ?? '')
     setTagsPorTipo(agruparTagsPorTipo(item.tagsItem.map((t) => t.id), item.tagsItem))
   }
 
@@ -152,6 +164,11 @@ export function ItemForm({
       if (numeroInvalido(numeroVolume)) setDadosAberto(true)
       else setCompraAberto(true)
       toast.error(numeroInvalido(numeroVolume) ? 'Número do volume inválido' : 'Preço inválido')
+      return
+    }
+    const marcandoACaminho = estado === 'desejo' && aCaminho
+    if (marcandoACaminho && previsaoChegada && pedidoEm && previsaoChegada < pedidoEm) {
+      toast.error('A previsão de chegada é antes da data do pedido')
       return
     }
     startTransition(async () => {
@@ -172,6 +189,12 @@ export function ItemForm({
           lido_em: estado === 'lido' ? lidoEm || null : null,
           critica_privada: criticaPrivada,
           critica_spoiler: criticaSpoiler,
+          // Desejo: com a marcação, grava pedido (padrão hoje) e previsão; sem ela, limpa. Comprado/lido: não manda
+          // (o pedido de um item que já chegou fica como histórico).
+          ...(estado === 'desejo' && {
+            pedido_em: marcandoACaminho ? pedidoEm || hoje || hojeIso() : null,
+            previsao_chegada: marcandoACaminho ? previsaoChegada || null : null,
+          }),
           tagIds: Object.values(tagsPorTipo).flatMap((tags) => tags.map((t) => t.id)),
         }
         if (item) {
@@ -275,12 +298,25 @@ export function ItemForm({
   }
 
   const desejo = estado === 'desejo'
+  const desejoACaminho = desejo && aCaminho
+  const itemDaTela = { estado, pedido_em: desejoACaminho ? pedidoEm || hoje : null, previsao_chegada: previsaoChegada || null }
   const comprado = estado === 'comprado'
   const lido = estado === 'lido'
   const precoNum = parseNumeroPtBr(preco)
   const brl = (n: number | null) => (n === null ? '—' : n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }))
   const dataBr = dataAquisicao ? dataAquisicao.split('-').reverse().join('/') : '—'
-  const resumo: { rotulo: string; valor: ReactNode; className?: string }[] = desejo
+  const resumo: { rotulo: string; valor: ReactNode; className?: string }[] = desejoACaminho
+    ? [
+        { rotulo: 'Estado', valor: 'A caminho', className: 'font-semibold text-link' },
+        { rotulo: 'Pedido', valor: dataBrDe(pedidoEm || hoje) },
+        {
+          rotulo: 'Previsão',
+          valor: previsaoChegada ? dataBrDe(previsaoChegada) : '—',
+          className: estaAtrasado(itemDaTela, hoje || hojeIso()) ? 'font-semibold text-danger-text' : undefined,
+        },
+        { rotulo: 'Pago', valor: brl(precoNum) },
+      ]
+    : desejo
     ? [
         { rotulo: 'Estado', valor: 'Desejo', className: 'font-semibold text-warning-text' },
         { rotulo: 'Prioridade', valor: Number(prioridade) || 0, className: 'font-semibold' },
@@ -301,7 +337,9 @@ export function ItemForm({
           { rotulo: 'ISBN', valor: isbn || '—', className: 'tabular-nums' },
         ]
 
-  const selo = desejo
+  const selo = desejoACaminho
+    ? { texto: 'A caminho', className: 'bg-link' }
+    : desejo
     ? { texto: 'Desejo', className: 'bg-warning' }
     : comprado
       ? { texto: 'Na fila', className: 'bg-primary' }
@@ -450,7 +488,7 @@ export function ItemForm({
           <div
             className={cn(
               'relative aspect-[2/3] w-full overflow-hidden rounded-xl bg-surface-2 shadow-[0_0_0_1px_rgba(255,255,255,0.1),0_20px_48px_rgba(0,0,0,0.55)]',
-              desejo && 'border-2 border-dashed border-warning'
+              desejo && (desejoACaminho ? 'border-2 border-dashed border-link' : 'border-2 border-dashed border-warning')
             )}
           >
             {capaUrl ? (
@@ -492,7 +530,7 @@ export function ItemForm({
           <dl
             className={cn(
               'mt-1 hidden flex-col gap-2.5 rounded-[14px] border bg-card p-3.5 text-sm lg:flex',
-              desejo ? 'border-dashed border-warning/60' : 'border-border'
+              desejo ? (desejoACaminho ? 'border-dashed border-link/60' : 'border-dashed border-warning/60') : 'border-border'
             )}
           >
             {resumo.map((r) => (
@@ -572,17 +610,72 @@ export function ItemForm({
 
           {/* Bloco de estado */}
           {desejo && (
-            <section className="flex flex-col gap-4 rounded-2xl border border-dashed border-warning/60 bg-warning/[0.07] p-[18px]">
+            <section
+              className={cn(
+                'flex flex-col gap-4 rounded-2xl border border-dashed p-[18px]',
+                desejoACaminho ? 'border-link/60 bg-link/[0.06]' : 'border-warning/60 bg-warning/[0.07]'
+              )}
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-heading text-[19px] font-bold">Na lista de desejos</h2>
-                <Button
-                  className="h-11 gap-2 rounded-xl bg-success px-[18px] text-[15px] font-bold text-primary-foreground hover:bg-success/90"
-                  onClick={() => setAdquirindo(true)}
-                >
-                  <Check className="size-[18px]" strokeWidth={2.4} aria-hidden />
-                  Adquirir
-                </Button>
+                <h2 className="font-heading text-[19px] font-bold">{desejoACaminho ? 'A caminho' : 'Na lista de desejos'}</h2>
+                {desejoACaminho && estaACaminho(item) ? (
+                  // "Chegou" grava o que está no banco: com alteração pendente, salvar primeiro.
+                  <ChegouButton
+                    itemIds={[item.id]}
+                    titulo={item.titulo}
+                    disabled={alterado}
+                    className="h-11 rounded-xl bg-success px-[18px] text-[15px] font-bold text-primary-foreground hover:bg-success/90 hover:text-primary-foreground"
+                  />
+                ) : (
+                  <Button
+                    className="h-11 gap-2 rounded-xl bg-success px-[18px] text-[15px] font-bold text-primary-foreground hover:bg-success/90"
+                    onClick={() => setAdquirindo(true)}
+                  >
+                    <Check className="size-[18px]" strokeWidth={2.4} aria-hidden />
+                    Adquirir
+                  </Button>
+                )}
               </div>
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+                <Checkbox
+                  checked={aCaminho}
+                  onCheckedChange={(v) => {
+                    const marcado = v === true
+                    setACaminho(marcado)
+                    if (marcado && !pedidoEm) setPedidoEm(hoje || hojeIso())
+                  }}
+                />
+                Já comprei, está a caminho
+              </label>
+              {desejoACaminho && alterado && estaACaminho(item) && (
+                <p className="-mt-2 text-xs text-muted-foreground">Salve as alterações antes de marcar que chegou.</p>
+              )}
+              {desejoACaminho ? (
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5">
+                  <Campo rotulo="Data do pedido" id="pedido-em">
+                    <Input className={campoClasse} id="pedido-em" type="date" value={pedidoEm} onChange={(e) => setPedidoEm(e.target.value)} />
+                  </Campo>
+                  <Campo rotulo="Previsão de chegada (opcional)" id="previsao-chegada">
+                    <Input
+                      className={campoClasse}
+                      id="previsao-chegada"
+                      type="date"
+                      value={previsaoChegada}
+                      onChange={(e) => setPrevisaoChegada(e.target.value)}
+                    />
+                    {previsaoChegada && (
+                      <span className={cn('text-xs', estaAtrasado(itemDaTela, hoje || hojeIso()) ? 'font-semibold text-danger-text' : 'text-muted-foreground')}>
+                        {textoDaChegada(itemDaTela, hoje || hojeIso())}
+                      </span>
+                    )}
+                  </Campo>
+                  {campoLoja('Loja', 'Onde comprou')}
+                  {campoPreco('Preço pago')}
+                  <p className="text-xs text-muted-foreground sm:col-span-full">
+                    Fica fora da coleção e das estatísticas até chegar, e some da lista de desejos que seus amigos e o link veem.
+                  </p>
+                </div>
+              ) : (
               <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5">
                 <div className="flex flex-col gap-1.5">
                   <span id="prio-rotulo" className="text-[13px] text-muted-foreground">Prioridade</span>
@@ -614,6 +707,7 @@ export function ItemForm({
                 {campoPreco('Preço esperado')}
                 {campoLoja('Onde encontrar', 'Loja ou site')}
               </div>
+              )}
             </section>
           )}
 

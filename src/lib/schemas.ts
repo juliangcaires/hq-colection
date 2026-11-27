@@ -8,6 +8,9 @@ export const notaSchema = z.coerce
   .max(5)
   .refine((n) => Number.isInteger(n * 2), 'A nota vai de meia em meia estrela')
 
+/** Data AAAA-MM-DD. */
+export const dataIsoSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida')
+
 export const estadoItemSchema = z.enum(['desejo', 'comprado', 'lido'])
 export const tipoTagSchema = z.enum([
   'personagem',
@@ -57,6 +60,10 @@ export const itemInputSchema = z.object({
   critica_spoiler: z.boolean().optional(),
   /** Volume normal de que este item é variante; ausente = não mexe, null = desvincula. */
   variante_de: z.string().uuid().optional().nullable(),
+  /** "A caminho" (0038): data do pedido de um desejo já comprado. Ausente = não mexe; null = tira a marcação. */
+  pedido_em: dataIsoSchema.optional().nullable(),
+  /** Previsão de chegada do item a caminho. Ausente = não mexe; null = sem previsão. */
+  previsao_chegada: dataIsoSchema.optional().nullable(),
   tagIds: z.array(z.string().uuid()).default([]),
 })
 

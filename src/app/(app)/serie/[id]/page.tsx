@@ -1,3 +1,4 @@
+import { estaACaminho } from '@/lib/a-caminho'
 import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { listarItens } from '@/lib/queries'
@@ -70,6 +71,9 @@ export default async function SeriePage({ params }: { params: Promise<{ id: stri
   const variantes = itens.filter((i) => i.variante_de && i.estado !== 'desejo').length
   const progresso = calcularProgressoDaSerie(itens, serie.total_volumes)
   const desejados = itens.filter((i) => i.estado === 'desejo').length
+  // "A caminho" (0038): comprado, ainda não chegou. Continua fora do progresso (é desejo no banco); no subtítulo
+  // aparece à parte, não como "na lista de desejos".
+  const aCaminho = itens.filter((i) => estaACaminho(i)).length
   const lidos = principais.filter((i) => i.estado === 'lido').length
   const notasAvaliadas = principais
     .filter((i) => i.estado === 'lido' && i.nota !== null)
@@ -115,7 +119,8 @@ export default async function SeriePage({ params }: { params: Promise<{ id: stri
               {/* O "tenho X de Y" fica na barra logo abaixo. Só os adquiridos contam lá, senão a conta não fecha
                   com os furos: um volume só desejado apareceria ao mesmo tempo como tido e faltante. */}
               {[
-                desejados > 0 ? `${desejados} na lista de desejos` : null,
+                desejados - aCaminho > 0 ? `${desejados - aCaminho} na lista de desejos` : null,
+                aCaminho > 0 ? `${aCaminho} a caminho` : null,
                 variantes > 0 ? `${variantes} ${variantes === 1 ? 'variante' : 'variantes'} (contam na estante, não no progresso)` : null,
               ]
                 .filter(Boolean)

@@ -70,6 +70,10 @@ export type Item = {
   lido_em: string | null
   /** Quando preenchido, este item é uma variante (outra capa/edição) do volume `variante_de`: compartilham lido, nota e crítica. */
   variante_de: string | null
+  /** Data do pedido (0038). Com `estado = 'desejo'`, o item está "a caminho": comprado, mas ainda não chegou. */
+  pedido_em: string | null
+  /** Previsão de chegada de um item a caminho (opcional). */
+  previsao_chegada: string | null
   created_at: string
   updated_at: string
 }

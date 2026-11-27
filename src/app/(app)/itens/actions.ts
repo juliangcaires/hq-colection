@@ -64,6 +64,9 @@ function dadosDoItem(p: ItemInput) {
     critica_spoiler: p.critica_spoiler,
     // Chave só quando informada: no banco, ausente mantém o vínculo atual (formulários que não conhecem variante).
     ...(p.variante_de !== undefined && { variante_de: p.variante_de || null }),
+    // "A caminho" (0038): idem: ausente mantém o que está gravado (quick add, ISBN e o app antigo não conhecem os campos).
+    ...(p.pedido_em !== undefined && { pedido_em: p.pedido_em || null }),
+    ...(p.previsao_chegada !== undefined && { previsao_chegada: p.previsao_chegada || null }),
   }
 }
 
@@ -183,6 +186,35 @@ async function marcarAdquiriEmLoteImpl(itemIds: string[], input: AdquirirInput) 
 
 export async function marcarAdquiriEmLote(itemIds: string[], input: AdquirirInput) {
   return executar(() => marcarAdquiriEmLoteImpl(itemIds, input))
+}
+
+/**
+ * "Chegou": o item a caminho (desejo com `pedido_em`, migration 0038) vira `comprado`, com `data_aquisicao` = hoje
+ * (editável depois no item). Loja e preço pago ficam como estão; `pedido_em` e `previsao_chegada` também ficam,
+ * como histórico do pedido (fora de desejo eles não marcam mais nada). Só mexe em quem ainda está a caminho.
+ */
+async function marcarChegouImpl(itemIds: string[]) {
+  const ids = z.array(z.string().uuid()).min(1, 'Selecione ao menos um item').max(500).parse(itemIds)
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('itens')
+    .update({ estado: 'comprado', data_aquisicao: hojeIso(FUSO_DO_APP) })
+    .in('id', ids)
+    .eq('estado', 'desejo')
+    .not('pedido_em', 'is', null)
+    .select('id')
+  if (error) throw new Error(error.message)
+  if (!data || data.length === 0) throw new ErroDeNegocio('Esses itens já não estão a caminho.')
+
+  revalidateListagens()
+  revalidatePath('/series')
+  for (const id of ids) revalidatePath(`/item/${id}`)
+  return data.length
+}
+
+export async function marcarChegou(itemIds: string[]) {
+  return executar(() => marcarChegouImpl(itemIds))
 }
 
 const avaliacaoSchema = z.object({
