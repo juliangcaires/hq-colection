@@ -2,11 +2,13 @@
 
 import { createContext, useContext, useState, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
+import { Truck } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { MarcarLidoDialog } from '@/components/itens/marcar-lido-dialog'
 import { AdquirirDialog } from '@/components/itens/adquirir-button'
+import { ACaminhoDialog } from '@/components/itens/a-caminho-dialog'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { desmarcarLidoEmLote, marcarLidoEmLote, removerItensEmLote } from '@/app/(app)/itens/actions'
 import { desembrulhar } from '@/lib/resultado'
@@ -33,6 +35,7 @@ export function SelecaoItens({ itens, children }: { itens: ItemSelecionavel[]; c
   const [selecionados, setSelecionados] = useState<Map<string, EstadoItem>>(new Map())
   const [confirmandoRemocao, setConfirmandoRemocao] = useState(false)
   const [adquirindo, setAdquirindo] = useState(false)
+  const [marcandoACaminho, setMarcandoACaminho] = useState(false)
   const [avaliando, setAvaliando] = useState(false)
   const [isPending, startTransition] = useTransition()
 
@@ -55,6 +58,8 @@ export function SelecaoItens({ itens, children }: { itens: ItemSelecionavel[]; c
   const podeDesmarcarLido = selecionados.size > 0 && Array.from(selecionados.values()).every((e) => e === 'lido')
   const podeComprar = selecionados.size > 0 && Array.from(selecionados.values()).every((e) => e === 'desejo')
   const ids = Array.from(selecionados.keys())
+  // "A caminho" (0038) vale para os desejos da seleção (os a caminho só atualizam o pedido); o resto é ignorado.
+  const idsDesejo = ids.filter((id) => selecionados.get(id) === 'desejo')
 
   function marcarLido() {
     // Um item só: abre o diálogo de nota e crítica. Em lote, marca direto, sem pedir avaliação a cada um.
@@ -132,6 +137,20 @@ export function SelecaoItens({ itens, children }: { itens: ItemSelecionavel[]; c
               </Button>
               <Button
                 variant="outline"
+                className="h-11 gap-1.5"
+                disabled={idsDesejo.length === 0 || isPending}
+                title={
+                  selecionados.size > 0 && idsDesejo.length === 0
+                    ? 'Só dá para marcar como a caminho os desejos da seleção'
+                    : undefined
+                }
+                onClick={() => setMarcandoACaminho(true)}
+              >
+                <Truck className="size-4" aria-hidden />
+                A caminho{idsDesejo.length > 0 ? ` (${idsDesejo.length})` : ''}
+              </Button>
+              <Button
+                variant="outline"
                 className="h-11"
                 disabled={!podeMarcarLido || isPending}
                 title={
@@ -195,6 +214,16 @@ export function SelecaoItens({ itens, children }: { itens: ItemSelecionavel[]; c
         itemIds={ids}
         open={adquirindo}
         onOpenChange={setAdquirindo}
+        onDone={() => {
+          sair()
+          router.refresh()
+        }}
+      />
+
+      <ACaminhoDialog
+        itemIds={idsDesejo}
+        open={marcandoACaminho}
+        onOpenChange={setMarcandoACaminho}
         onDone={() => {
           sair()
           router.refresh()

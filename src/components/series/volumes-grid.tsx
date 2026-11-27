@@ -4,13 +4,14 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { Check } from 'lucide-react'
+import { Check, Truck } from 'lucide-react'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ItemCard } from '@/components/itens/item-card'
 import { removerItensDaSerie } from '@/app/(app)/series/actions'
 import { desmarcarLidoEmLote, marcarLidoEmLote } from '@/app/(app)/itens/actions'
 import { MarcarLidoDialog } from '@/components/itens/marcar-lido-dialog'
 import { AdquirirDialog } from '@/components/itens/adquirir-button'
+import { ACaminhoDialog } from '@/components/itens/a-caminho-dialog'
 import { ChegouButton } from '@/components/itens/chegou-button'
 import { estaACaminho } from '@/lib/a-caminho'
 import type { ItemComRelacoes } from '@/lib/types'
@@ -61,6 +62,7 @@ export function VolumesGrid({
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set())
   const [confirmando, setConfirmando] = useState(false)
   const [adquirindo, setAdquirindo] = useState(false)
+  const [marcandoACaminho, setMarcandoACaminho] = useState(false)
   const [avaliando, setAvaliando] = useState(false)
   const [isPending, startTransition] = useTransition()
   const de = `/serie/${serieId}`
@@ -85,6 +87,8 @@ export function VolumesGrid({
   // (que pede preço e loja de novo) fica para os desejos de verdade.
   const todosDesejo = marcados.length > 0 && marcados.every((i) => i.estado === 'desejo' && !estaACaminho(i))
   const todosACaminho = marcados.length > 0 && marcados.every((i) => estaACaminho(i))
+  // "A caminho" em lote: desejos comuns viram a caminho; os já a caminho só atualizam pedido/previsão.
+  const idsDesejo = marcados.filter((i) => i.estado === 'desejo').map((i) => i.id)
   const todosLidos = estadosMarcados.length > 0 && estadosMarcados.every((e) => e === 'lido')
   const todosComprados = estadosMarcados.length > 0 && estadosMarcados.every((e) => e === 'comprado')
 
@@ -139,12 +143,13 @@ export function VolumesGrid({
   return (
     <div className="flex flex-col gap-3">
       {selecionando ? (
+        // No celular a barra é fixa numa linha só: com muitas ações, rola na horizontal em vez de sair da tela.
         <div
           role="toolbar"
           aria-label="Ações da seleção"
-          className="fixed inset-x-3 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-50 flex items-center gap-2 rounded-[18px] border border-border-strong bg-surface-2 p-2 pl-4 shadow-xl shadow-black/40 lg:static lg:rounded-[14px] lg:shadow-none"
+          className="fixed inset-x-3 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-50 flex items-center gap-2 overflow-x-auto rounded-[18px] border border-border-strong bg-surface-2 p-2 pl-4 shadow-xl shadow-black/40 lg:static lg:overflow-visible lg:rounded-[14px] lg:shadow-none"
         >
-          <span className="mr-auto text-sm text-foreground">{selecionados.size} selecionado(s)</span>
+          <span className="mr-auto shrink-0 text-sm whitespace-nowrap text-foreground lg:shrink lg:whitespace-normal">{selecionados.size} selecionado(s)</span>
           <Button
             variant="outline"
             className="h-11"
@@ -153,6 +158,16 @@ export function VolumesGrid({
             onClick={() => setAdquirindo(true)}
           >
             Marcar como comprado
+          </Button>
+          <Button
+            variant="outline"
+            className="h-11 gap-1.5"
+            disabled={idsDesejo.length === 0 || isPending}
+            title={selecionados.size > 0 && idsDesejo.length === 0 ? 'Só para volumes que estão como desejo' : undefined}
+            onClick={() => setMarcandoACaminho(true)}
+          >
+            <Truck className="size-4" aria-hidden />
+            A caminho{idsDesejo.length > 0 ? ` (${idsDesejo.length})` : ''}
           </Button>
           {itens.some((i) => estaACaminho(i)) && (
             <ChegouButton
@@ -267,6 +282,16 @@ export function VolumesGrid({
         itemIds={Array.from(selecionados)}
         open={adquirindo}
         onOpenChange={setAdquirindo}
+        onDone={() => {
+          sairDaSelecao()
+          router.refresh()
+        }}
+      />
+
+      <ACaminhoDialog
+        itemIds={idsDesejo}
+        open={marcandoACaminho}
+        onOpenChange={setMarcandoACaminho}
         onDone={() => {
           sairDaSelecao()
           router.refresh()
