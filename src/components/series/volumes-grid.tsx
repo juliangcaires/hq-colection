@@ -11,6 +11,8 @@ import { removerItensDaSerie } from '@/app/(app)/series/actions'
 import { desmarcarLidoEmLote, marcarLidoEmLote } from '@/app/(app)/itens/actions'
 import { MarcarLidoDialog } from '@/components/itens/marcar-lido-dialog'
 import { AdquirirDialog } from '@/components/itens/adquirir-button'
+import { ChegouButton } from '@/components/itens/chegou-button'
+import { estaACaminho } from '@/lib/a-caminho'
 import type { ItemComRelacoes } from '@/lib/types'
 import { desembrulhar } from '@/lib/resultado'
 
@@ -77,8 +79,12 @@ export function VolumesGrid({
     setSelecionados(new Set())
   }
 
-  const estadosMarcados = itens.filter((i) => selecionados.has(i.id)).map((i) => i.estado)
-  const todosDesejo = estadosMarcados.length > 0 && estadosMarcados.every((e) => e === 'desejo')
+  const marcados = itens.filter((i) => selecionados.has(i.id))
+  const estadosMarcados = marcados.map((i) => i.estado)
+  // "A caminho" (0038) é desejo no banco, mas já foi comprado: "Chegou" mantém loja e preço; "Marcar como comprado"
+  // (que pede preço e loja de novo) fica para os desejos de verdade.
+  const todosDesejo = marcados.length > 0 && marcados.every((i) => i.estado === 'desejo' && !estaACaminho(i))
+  const todosACaminho = marcados.length > 0 && marcados.every((i) => estaACaminho(i))
   const todosLidos = estadosMarcados.length > 0 && estadosMarcados.every((e) => e === 'lido')
   const todosComprados = estadosMarcados.length > 0 && estadosMarcados.every((e) => e === 'comprado')
 
@@ -143,11 +149,19 @@ export function VolumesGrid({
             variant="outline"
             className="h-11"
             disabled={!todosDesejo || isPending}
-            title={selecionados.size > 0 && !todosDesejo ? 'Só para volumes que estão como desejo' : undefined}
+            title={selecionados.size > 0 && !todosDesejo ? 'Só para volumes que estão como desejo (os a caminho usam "Chegou")' : undefined}
             onClick={() => setAdquirindo(true)}
           >
             Marcar como comprado
           </Button>
+          {itens.some((i) => estaACaminho(i)) && (
+            <ChegouButton
+              itemIds={Array.from(selecionados)}
+              disabled={!todosACaminho || isPending}
+              className="h-11"
+              onDone={sairDaSelecao}
+            />
+          )}
           <Button
             variant="outline"
             className="h-11"

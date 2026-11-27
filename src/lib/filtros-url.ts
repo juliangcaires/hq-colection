@@ -5,7 +5,8 @@ import type { TipoTag } from '@/lib/types'
 
 const uuid = z.string().uuid()
 const tipoObra = z.enum(['hq', 'manga'])
-const estadoItem = z.enum(['desejo', 'comprado', 'lido'])
+/** `a_caminho` (0038) não é estado do banco: é desejo com pedido feito. "desejo" no filtro quer dizer os outros desejos. */
+const estadoDoFiltro = z.enum(['desejo', 'comprado', 'lido', 'a_caminho'])
 
 /** Id válido ou `null` (para `/item/abc` virar 404 em vez de erro do banco). */
 export function uuidOuNull(valor: string | undefined): string | null {
@@ -27,8 +28,11 @@ export function lerFiltrosDaUrl(params: Record<string, string | undefined>): Fil
     if (ids.length > 0) tagsPorTipo[tipo] = ids
   }
 
+  const estado = estadoDoFiltro.safeParse(params.estado).data
   return {
-    estado: estadoItem.safeParse(params.estado).data,
+    estado: estado === 'a_caminho' ? 'desejo' : estado,
+    ...(estado === 'a_caminho' && { aCaminho: true }),
+    ...(estado === 'desejo' && { aCaminho: false }),
     tipo: tipoObra.safeParse(params.tipo).data,
     serieId: uuidOuNull(params.serie) ?? undefined,
     busca: params.busca?.trim().slice(0, 100) || undefined,

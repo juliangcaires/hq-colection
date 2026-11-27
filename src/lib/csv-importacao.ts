@@ -21,6 +21,10 @@ export const COLUNAS_CSV = [
   'isbn',
   'tags_extra',
   'critica',
+  // "A caminho" (0038): data do pedido e previsão de chegada, AAAA-MM-DD ou DD/MM/AAAA. Opcionais: planilha antiga
+  // (sem as colunas) continua valendo igual.
+  'pedido_em',
+  'previsao_chegada',
 ] as const
 
 const texto = (max: number) => z.string().max(max, `texto longo demais (máximo ${max} caracteres)`).optional()
@@ -40,6 +44,8 @@ export const linhaCsvSchema = z.object({
   isbn: texto(20),
   tags_extra: texto(500),
   critica: texto(2000),
+  pedido_em: texto(30),
+  previsao_chegada: texto(30),
 })
 
 export type LinhaCsv = z.infer<typeof linhaCsvSchema>

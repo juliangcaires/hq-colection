@@ -37,6 +37,9 @@ export const COLUNAS_PLANILHA = [
   'estado',
   'nota',
   'lido_em',
+  // "A caminho" (0038): pedido feito, ainda não chegou (o item continua "desejo"). Planilha sem estas colunas vale igual.
+  'pedido_em',
+  'previsao_chegada',
   'tags_extra',
   'critica',
 ] as const
@@ -139,6 +142,8 @@ export const linhaPlanilhaSchema = z.object({
   isbn: texto(40),
   nota: texto(10),
   lido_em: texto(30),
+  pedido_em: texto(30),
+  previsao_chegada: texto(30),
   tags_extra: texto(500),
   critica: texto(2000),
 })
@@ -155,6 +160,17 @@ export type DadosNovos = {
   isbn: string | null
   nota: number | null
   lidoEm: string | null
+  /** "A caminho" (0038). */
+  pedidoEm: string | null
+  previsaoChegada: string | null
+}
+
+/** Lê uma coluna de data opcional da planilha: vazio = null; inválida = motivo da recusa. */
+function lerDataOpcional(row: LinhaPlanilha, coluna: 'lido_em' | 'pedido_em' | 'previsao_chegada'): { ok: true; valor: string | null } | { ok: false; motivo: string } {
+  const bruto = limparCelula(row[coluna])
+  if (!bruto) return { ok: true, valor: null }
+  const valor = normalizarDataPlanilha(bruto)
+  return valor ? { ok: true, valor } : { ok: false, motivo: `${coluna} "${bruto}" não é uma data (use AAAA-MM-DD ou DD/MM/AAAA)` }
 }
 
 /** Valida e normaliza uma linha que vai virar item novo. Vazio vira o padrão histórico (hq, comprado). */
@@ -187,11 +203,19 @@ export function validarLinhaNova(row: LinhaPlanilha): { ok: true; dados: DadosNo
     if (!lidoEm) return { ok: false, motivo: `lido_em "${lidoBruto}" não é uma data (use AAAA-MM-DD ou DD/MM/AAAA)` }
   }
 
+  const pedido = lerDataOpcional(row, 'pedido_em')
+  if (!pedido.ok) return pedido
+  const previsao = lerDataOpcional(row, 'previsao_chegada')
+  if (!previsao.ok) return previsao
+
   const serie = limparCelula(row.serie)
   const titulo = limparCelula(row.titulo) || (serie ? `${serie}${numero.valor != null ? ` #${numero.valor}` : ''}` : '')
   if (!titulo) return { ok: false, motivo: 'sem título nem série — linha ignorada' }
 
-  return { ok: true, dados: { titulo, tipo, estado, numeroVolume: numero.valor, isbn, nota, lidoEm } }
+  return {
+    ok: true,
+    dados: { titulo, tipo, estado, numeroVolume: numero.valor, isbn, nota, lidoEm, pedidoEm: pedido.valor, previsaoChegada: previsao.valor },
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -209,6 +233,8 @@ export type ItemAtual = {
   nota: number | null
   critica: string | null
   lido_em: string | null
+  pedido_em: string | null
+  previsao_chegada: string | null
   capa_url: string | null
   serie_id: string | null
   serieNome: string | null
@@ -268,6 +294,8 @@ export type CamposAtualizaveis = Partial<{
   estado: EstadoItem
   nota: number
   lido_em: string
+  pedido_em: string
+  previsao_chegada: string
   critica: string
 }>
 
@@ -368,6 +396,16 @@ export function planejarAtualizacao(
     }
   }
 
+  // "A caminho" (0038): como o resto, só PREENCHE ou TROCA; célula vazia não tira a marcação (isso é pela tela do item).
+  for (const coluna of ['pedido_em', 'previsao_chegada'] as const) {
+    const data = lerDataOpcional(row, coluna)
+    if (!data.ok) return data
+    if (data.valor && data.valor !== atual[coluna]) {
+      campos[coluna] = data.valor
+      mudancas.push({ campo: coluna, antes: mostrar(atual[coluna]), depois: data.valor })
+    }
+  }
+
   const critica = limparCelula(row.critica)
   if (critica && critica !== (atual.critica ?? '').trim()) {
     campos.critica = critica
@@ -431,6 +469,8 @@ export type ItemParaExportar = {
   estado: EstadoItem
   nota: number | null
   lido_em: string | null
+  pedido_em: string | null
+  previsao_chegada: string | null
   critica: string | null
   serieNome: string | null
   tags: { nome: string; tipo: TipoTag }[]
@@ -459,6 +499,8 @@ export function linhaDeExportacao(item: ItemParaExportar): string[] {
     estado: item.estado,
     nota: numeroParaPlanilha(item.nota),
     lido_em: item.lido_em ?? '',
+    pedido_em: item.pedido_em ?? '',
+    previsao_chegada: item.previsao_chegada ?? '',
     tags_extra: nomesDasTags(item.tags, 'outro'),
     critica: item.critica ?? '',
   }

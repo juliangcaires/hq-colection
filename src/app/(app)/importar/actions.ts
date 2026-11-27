@@ -255,6 +255,9 @@ async function importarCsvImpl(rowsBrutas: unknown[], primeiraLinha: number): Pr
           nota: c.dados.nota,
           // O banco zera `lido_em` quando o item não é lido (trigger da 0010).
           lido_em: c.dados.lidoEm,
+          // "A caminho" (0038): só gravado quando a planilha traz a data (vazio = como sempre foi).
+          pedido_em: c.dados.pedidoEm,
+          previsao_chegada: c.dados.previsaoChegada,
         })
         .select('id')
         .single()

@@ -30,7 +30,7 @@ beforeAll(async () => {
     create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
     create role authenticated; create role anon;
   `)
-  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico']) {
+  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho']) {
     await db.exec(readFileSync(path.join(PASTA, `${f}.sql`), 'utf8'))
   }
   await db.exec(`
@@ -4986,5 +4986,171 @@ describe('"Li hoje": lote de leituras e card único no feed (migration 0035)', (
     expect(sql.indexOf('lida boolean,')).toBeLessThan(sql.indexOf('lote_qtd int'))
     // Nada de editar o que já existia: só funções recriadas e a coluna nova.
     expect(sql).not.toMatch(/alter table itens (drop|alter)/)
+  })
+})
+
+describe('"a caminho": comprei, ainda não chegou (migration 0038)', () => {
+  // Ana (U) é a dona; Beto (OUTRO) é amigo aceito com "desejos" e "series" no escopo de amigos.
+  const ARQ_CAMINHO = '44444444-5555-6666-7777-888888888888-1700000000002.jpg'
+  const ARQ_DESEJO = '55555555-6666-7777-8888-999999999999-1700000000003.jpg'
+  const como = async <T,>(uid: string, fn: () => Promise<T>): Promise<T> => {
+    await db.query(`select set_config('app.uid','${uid}',false)`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const comoAnon = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    await db.query(`select set_config('app.uid','',false)`)
+    await db.query(`reset role`)
+    await db.query(`set role anon`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`reset role`)
+      await db.query(`set role authenticated`)
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const admin = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    await db.query(`reset role`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`set role authenticated`)
+    }
+  }
+  const salvar = async (id: string | null, dados: object) =>
+    (await db.query<{ id: string }>(`select item_salvar($1, $2::jsonb, '{}') id`, [id, JSON.stringify({ titulo: 'Item', tipo: 'manga', estado: 'desejo', ...dados })])).rows[0].id
+  const campos = async (id: string) =>
+    (await db.query<{ estado: string; pedido_em: string | null; previsao_chegada: string | null; loja: string | null; preco: string | null }>(
+      `select estado, pedido_em::text, previsao_chegada::text, loja, preco::text from itens where id = $1`, [id]
+    )).rows[0]
+  const doAmigo = async (secao: string, serie: string | null = null) =>
+    (await como(OUTRO, () => db.query<Record<string, unknown>>(`select * from amigo_itens('ana', $1, $2)`, [secao, serie]))).rows
+  const doLink = async (token: string, secao: string, serie: string | null = null) =>
+    (await comoAnon(() => db.query<Record<string, unknown>>(`select * from link_itens($1, $2, $3)`, [token, secao, serie]))).rows
+  const titulos = (linhas: Record<string, unknown>[]) => linhas.map((l) => l.titulo).sort()
+
+  let serie = ''
+  let caminho = ''
+  let desejo = ''
+  let token = ''
+
+  beforeAll(async () => {
+    await admin(async () => {
+      await db.exec(`
+        grant usage on schema public to anon;
+        delete from presentes; delete from compartilhamentos; delete from amizades; delete from favoritos;
+        delete from itens; delete from series; delete from perfis;
+      `)
+      await db.query(`insert into perfis(user_id, apelido, escopo_amigos) values ($1, 'ana', '{colecao,series,lidos,desejos}'), ($2, 'beto', '{colecao}')`, [U, OUTRO])
+    })
+    const amizade = (await como(OUTRO, () => db.query<{ id: string }>(`select amizade_solicitar('ana') id`))).rows[0].id
+    await db.query(`select amizade_responder($1, true)`, [amizade])
+    serie = (await db.query<{ id: string }>(`insert into series(user_id, nome, tipo, total_volumes) values ($1, 'Vagabond', 'manga', 3) returning id`, [U])).rows[0].id
+    await salvar(null, { titulo: 'Vagabond 1', serie_id: serie, numero_volume: 1, estado: 'comprado' })
+    caminho = await salvar(null, {
+      titulo: 'Vagabond 2', serie_id: serie, numero_volume: 2, preco: 39.9, loja: 'Amazon', pedido_em: '2026-11-20', previsao_chegada: '2026-12-05',
+    })
+    desejo = await salvar(null, { titulo: 'Vagabond 3', serie_id: serie, numero_volume: 3 })
+    await db.query(`update itens set capa_url = $1 where id = $2`, [`${U}/${ARQ_CAMINHO}`, caminho])
+    await db.query(`update itens set capa_url = $1 where id = $2`, [`${U}/${ARQ_DESEJO}`, desejo])
+    token = (await db.query<{ t: string }>(`select compartilhamento_gerar('{colecao,series,desejos}') t`)).rows[0].t
+  })
+
+  it('o item a caminho continua desejo, com data do pedido, previsão, loja e preço', async () => {
+    expect(await campos(caminho)).toEqual({ estado: 'desejo', pedido_em: '2026-11-20', previsao_chegada: '2026-12-05', loja: 'Amazon', preco: '39.90' })
+  })
+
+  it('item_salvar sem as chaves novas (app antigo) não apaga a marcação; com chave vazia, apaga', async () => {
+    const id = await salvar(null, { titulo: 'Temporário', pedido_em: '2026-11-01', previsao_chegada: '2026-11-10' })
+    await salvar(id, { titulo: 'Temporário editado' })
+    expect(await campos(id)).toMatchObject({ pedido_em: '2026-11-01', previsao_chegada: '2026-11-10' })
+    await salvar(id, { titulo: 'Temporário editado', previsao_chegada: '' })
+    expect(await campos(id)).toMatchObject({ pedido_em: '2026-11-01', previsao_chegada: null })
+    await salvar(id, { titulo: 'Temporário editado', pedido_em: null })
+    expect((await campos(id)).pedido_em).toBeNull()
+    await db.query(`delete from itens where id = $1`, [id])
+  })
+
+  it('o amigo não vê o item a caminho: nem nos desejos, nem na série, nem na contagem, nem a capa', async () => {
+    expect(titulos(await doAmigo('desejos'))).toEqual(['Vagabond 3'])
+    expect(titulos(await doAmigo('serie', serie))).toEqual(['Vagabond 1', 'Vagabond 3'])
+    const resumo = (await como(OUTRO, () => db.query<{ r: { desejos: number } }>(`select amigo_resumo('ana') r`))).rows[0].r
+    expect(Number(resumo.desejos)).toBe(1)
+    const capa = async (arq: string) => (await como(OUTRO, () => db.query<{ c: string | null }>(`select amigo_capa('ana', $1) c`, [arq]))).rows[0].c
+    expect(await capa(ARQ_CAMINHO)).toBeNull()
+    expect(await capa(ARQ_DESEJO)).toBe(`${U}/${ARQ_DESEJO}`)
+  })
+
+  it('o link público não vê o item a caminho: nem nos desejos, nem na série, nem na contagem, nem a capa', async () => {
+    expect(titulos(await doLink(token, 'desejos'))).toEqual(['Vagabond 3'])
+    expect(titulos(await doLink(token, 'serie', serie))).toEqual(['Vagabond 1', 'Vagabond 3'])
+    const resumo = (await comoAnon(() => db.query<{ r: { desejos: number } }>(`select link_resumo($1) r`, [token]))).rows[0].r
+    expect(Number(resumo.desejos)).toBe(1)
+    const capa = async (arq: string) => (await comoAnon(() => db.query<{ c: string | null }>(`select link_capa($1, $2) c`, [token, arq]))).rows[0].c
+    expect(await capa(ARQ_CAMINHO)).toBeNull()
+    expect(await capa(ARQ_DESEJO)).toBe(`${U}/${ARQ_DESEJO}`)
+  })
+
+  it('os campos novos nunca saem para terceiros', async () => {
+    const tudo = JSON.stringify([
+      await doAmigo('desejos'), await doAmigo('serie', serie), await doAmigo('colecao'),
+      await doLink(token, 'desejos'), await doLink(token, 'serie', serie), await doLink(token, 'colecao'),
+      (await como(OUTRO, () => db.query(`select amigo_resumo('ana') r`))).rows,
+      (await como(OUTRO, () => db.query(`select * from amigo_series('ana')`))).rows,
+    ])
+    expect(tudo).not.toMatch(/pedido_em|previsao_chegada|2026-11-20|2026-12-05/)
+    const colunas = (await admin(() => db.query<{ attname: string }>(
+      `select a.attname from pg_attribute a join pg_type t on t.typrelid = a.attrelid where t.typname = 'vitrine_item' and a.attnum > 0`
+    ))).rows.map((r) => r.attname)
+    expect(colunas).not.toContain('pedido_em')
+    expect(colunas).not.toContain('previsao_chegada')
+  })
+
+  it('reservar presente recusa item a caminho (como se não existisse); desejo comum continua reservável', async () => {
+    await como(OUTRO, () => expect(db.query(`select presente_marcar($1)`, [caminho])).rejects.toThrow('item_nao_encontrado'))
+    await como(OUTRO, () => db.query(`select presente_marcar($1)`, [desejo]))
+    expect((await admin(() => db.query(`select 1 from presentes where item_id = $1`, [desejo]))).rows).toHaveLength(1)
+  })
+
+  it('virar "a caminho" com reserva feita apaga a reserva, sem tocar nas outras', async () => {
+    const outro = await salvar(null, { titulo: 'Outro desejo' })
+    await como(OUTRO, () => db.query(`select presente_marcar($1)`, [outro]))
+    expect((await admin(() => db.query(`select item_id from presentes`))).rows).toHaveLength(2)
+    await salvar(desejo, { titulo: 'Vagabond 3', serie_id: serie, numero_volume: 3, pedido_em: '2026-11-27' })
+    const restantes = (await admin(() => db.query<{ item_id: string }>(`select item_id from presentes`))).rows.map((r) => r.item_id)
+    expect(restantes).toEqual([outro])
+    // e some da lista do amigo; o desejo comum fica
+    expect(titulos(await doAmigo('desejos'))).toEqual(['Outro desejo'])
+    // editar outra coisa do item a caminho não dispara nada estranho; tirar a marcação devolve o desejo ao amigo
+    await salvar(desejo, { titulo: 'Vagabond 3', serie_id: serie, numero_volume: 3, pedido_em: '' })
+    expect(titulos(await doAmigo('desejos'))).toEqual(['Outro desejo', 'Vagabond 3'])
+    await db.query(`delete from itens where id = $1`, [outro])
+  })
+
+  it('"Chegou": vira comprado, entra na coleção, no progresso da série e na vitrine; o pedido fica como histórico', async () => {
+    const antes = (await db.query<{ tenho: number }>(`select tenho from series_com_resumo(null) where id = $1`, [serie])).rows[0]
+    expect(Number(antes.tenho)).toBe(1)
+    await db.query(`update itens set estado = 'comprado', data_aquisicao = '2026-11-27' where id = $1 and estado = 'desejo' and pedido_em is not null`, [caminho])
+    expect(await campos(caminho)).toEqual({ estado: 'comprado', pedido_em: '2026-11-20', previsao_chegada: '2026-12-05', loja: 'Amazon', preco: '39.90' })
+    const depois = (await db.query<{ tenho: number }>(`select tenho from series_com_resumo(null) where id = $1`, [serie])).rows[0]
+    expect(Number(depois.tenho)).toBe(2)
+    expect(titulos(await doAmigo('colecao'))).toContain('Vagabond 2')
+    expect(titulos(await doLink(token, 'serie', serie))).toContain('Vagabond 2')
+    // comprado com pedido gravado não é "a caminho": a capa sai pela regra da coleção
+    expect((await comoAnon(() => db.query<{ c: string | null }>(`select link_capa($1, $2) c`, [token, ARQ_CAMINHO]))).rows[0].c).toBe(`${U}/${ARQ_CAMINHO}`)
+  })
+
+  it('migration: só acrescenta (colunas novas nulas, sem mexer no enum) e não abre a camada privada', () => {
+    const sql = readFileSync(path.join(PASTA, '0038_estado_a_caminho.sql'), 'utf8')
+    expect(sql).toContain('alter table itens add column pedido_em date;')
+    expect(sql).toContain('alter table itens add column previsao_chegada date;')
+    expect(sql).not.toMatch(/alter type estado_item/)
+    expect(sql).not.toMatch(/alter table itens (drop|alter)/)
+    expect(sql).not.toMatch(/not null default/)
+    expect(sql).not.toMatch(/grant [^;]* on function privado\./)
   })
 })

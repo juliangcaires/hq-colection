@@ -4,13 +4,17 @@ import type { ItemDeLista } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { hrefDoItem } from '@/lib/navegacao-item'
 import { SeloMelhor } from '@/components/ui/selo-melhor'
+import { estaACaminho } from '@/lib/a-caminho'
+import { Truck } from 'lucide-react'
 
 const SELO =
   'absolute top-1.5 right-1.5 rounded-[4px] px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase text-primary-foreground'
 
 /** `de`: página onde o card aparece; o item usa para o botão Voltar. `melhor`: volume marcado como melhor da série (0030). */
 export function ItemCard({ item, capaUrl, de, melhor = false }: { item: ItemDeLista; capaUrl: string | null; de?: string; melhor?: boolean }) {
-  const isDesejo = item.estado === 'desejo'
+  // "A caminho" (0038) continua desejo no banco, mas aparece com o próprio selo: já foi comprado.
+  const isACaminho = estaACaminho(item)
+  const isDesejo = item.estado === 'desejo' && !isACaminho
   const isLido = item.estado === 'lido'
   const mostrarNumero = Boolean(item.serie?.tem_numeracao) && item.numero_volume !== null
 
@@ -18,8 +22,9 @@ export function ItemCard({ item, capaUrl, de, melhor = false }: { item: ItemDeLi
     <Link href={hrefDoItem(item.id, de)} className="group flex flex-col gap-1.5">
       <div
         className={cn(
-          'relative aspect-[2/3] overflow-hidden rounded-lg bg-card ring-1 ring-white/10 transition-shadow group-hover:ring-primary/40',
+          '@container relative aspect-[2/3] overflow-hidden rounded-lg bg-card ring-1 ring-white/10 transition-shadow group-hover:ring-primary/40',
           isDesejo && 'border-2 border-dashed border-warning opacity-60',
+          isACaminho && 'border-2 border-dashed border-link opacity-80',
           melhor && 'melhor-da-serie'
         )}
       >
@@ -42,6 +47,13 @@ export function ItemCard({ item, capaUrl, de, melhor = false }: { item: ItemDeLi
         {melhor && <SeloMelhor />}
         {isLido && <span className={cn(SELO, 'bg-read')}>Lido</span>}
         {isDesejo && <span className={cn(SELO, 'bg-warning')}>Desejo</span>}
+        {isACaminho && (
+          // Na grade estreita da série (5 colunas no celular) o texto não cabe: fica só o caminhão.
+          <span className={cn(SELO, 'flex items-center bg-link whitespace-nowrap')} title="A caminho">
+            <Truck className="size-3 @min-[96px]:hidden" aria-label="A caminho" />
+            <span className="hidden @min-[96px]:inline">A caminho</span>
+          </span>
+        )}
         {item.variante_de && (
           <span className="absolute bottom-1.5 left-1.5 rounded-[4px] bg-background/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase text-foreground">Variante</span>
         )}

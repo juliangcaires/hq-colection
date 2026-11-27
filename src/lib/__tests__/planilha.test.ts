@@ -37,6 +37,8 @@ function item(extra: Partial<ItemAtual> = {}): ItemAtual {
     nota: null,
     critica: null,
     lido_em: null,
+    pedido_em: null,
+    previsao_chegada: null,
     capa_url: null,
     serie_id: 'serie-1',
     serieNome: 'Batman',
@@ -211,6 +213,8 @@ describe('exportação', () => {
     estado: 'lido',
     nota: 4.5,
     lido_em: '2026-03-04',
+    pedido_em: null,
+    previsao_chegada: null,
     critica: 'Clássico; "imperdível"\nsegunda linha',
     serieNome: 'Batman',
     tags: [
@@ -298,5 +302,59 @@ describe('dividirValores, datas e notas', () => {
     expect(normalizarNotaPlanilha('0')).toBeNull()
     expect(normalizarNotaPlanilha('5,5')).toBeNull()
     expect(normalizarNotaPlanilha('3,3')).toBeNull()
+  })
+})
+
+describe('"a caminho" na planilha (0038)', () => {
+  it('exporta data do pedido e previsão; vazias quando não há', () => {
+    const base: ItemParaExportar = {
+      id: ID, titulo: 'Vagabond 2', numero_volume: 2, tipo: 'manga', isbn: null, estado: 'desejo', nota: null, lido_em: null,
+      pedido_em: '2026-11-20', previsao_chegada: '2026-12-05', critica: null, serieNome: 'Vagabond', tags: [],
+    }
+    const por = (i: ItemParaExportar) => Object.fromEntries(COLUNAS_PLANILHA.map((c, k) => [c, linhaDeExportacao(i)[k]]))
+    expect(por(base)).toMatchObject({ estado: 'desejo', pedido_em: '2026-11-20', previsao_chegada: '2026-12-05' })
+    expect(por({ ...base, pedido_em: null, previsao_chegada: null })).toMatchObject({ pedido_em: '', previsao_chegada: '' })
+    expect(COLUNAS_PLANILHA).toContain('pedido_em')
+    expect(COLUNAS_PLANILHA).toContain('previsao_chegada')
+  })
+
+  it('linha nova aceita as datas (AAAA-MM-DD ou DD/MM/AAAA) e recusa data inválida', () => {
+    const ok = validarLinhaNova({ titulo: 'Vagabond 2', estado: 'desejo', pedido_em: '20/11/2026', previsao_chegada: '2026-12-05' })
+    expect(ok).toMatchObject({ ok: true, dados: { estado: 'desejo', pedidoEm: '2026-11-20', previsaoChegada: '2026-12-05' } })
+    const ruim = validarLinhaNova({ titulo: 'X', pedido_em: '31/02/2026' })
+    expect(ruim).toEqual({ ok: false, motivo: 'pedido_em "31/02/2026" não é uma data (use AAAA-MM-DD ou DD/MM/AAAA)' })
+    expect(validarLinhaNova({ titulo: 'X', previsao_chegada: 'logo' }).ok).toBe(false)
+  })
+
+  it('planilha antiga (sem as colunas novas) continua valendo: linha nova e atualização sem as datas', () => {
+    const nova = validarLinhaNova({ titulo: 'Antigo', estado: 'comprado' })
+    expect(nova).toMatchObject({ ok: true, dados: { pedidoEm: null, previsaoChegada: null } })
+    const r = planejarAtualizacao({ id: ID, titulo: 'Batman #1' }, item({ estado: 'desejo', pedido_em: '2026-11-20', previsao_chegada: '2026-12-05' }))
+    expect(r).toMatchObject({ ok: true, plano: { campos: {}, mudancas: [] } })
+  })
+
+  it('atualização: preenche ou troca a data; vazia não tira a marcação; igual não é mudança', () => {
+    const atual = item({ estado: 'desejo', pedido_em: '2026-11-20', previsao_chegada: null })
+    const r = planejarAtualizacao({ id: ID, pedido_em: '2026-11-20', previsao_chegada: '10/12/2026' }, atual)
+    expect(r).toMatchObject({
+      ok: true,
+      plano: { campos: { previsao_chegada: '2026-12-10' }, mudancas: [{ campo: 'previsao_chegada', antes: '—', depois: '2026-12-10' }] },
+    })
+    const vazia = planejarAtualizacao({ id: ID, pedido_em: '', previsao_chegada: '' }, atual)
+    expect(vazia).toMatchObject({ ok: true, plano: { campos: {} } })
+    expect(planejarAtualizacao({ id: ID, previsao_chegada: 'amanhã' }, atual)).toEqual({
+      ok: false,
+      motivo: 'previsao_chegada "amanhã" não é uma data (use AAAA-MM-DD ou DD/MM/AAAA)',
+    })
+  })
+
+  it('ida e volta de um item a caminho não muda nada', () => {
+    const exportado: ItemParaExportar = {
+      id: ID, titulo: 'Batman #1', numero_volume: 1, tipo: 'hq', isbn: null, estado: 'desejo', nota: null, lido_em: null,
+      pedido_em: '2026-11-20', previsao_chegada: '2026-12-05', critica: null, serieNome: 'Batman', tags: [],
+    }
+    const linha = Object.fromEntries(COLUNAS_PLANILHA.map((c, k) => [c, linhaDeExportacao(exportado)[k]]))
+    const r = planejarAtualizacao(linha, item({ estado: 'desejo', pedido_em: '2026-11-20', previsao_chegada: '2026-12-05' }))
+    expect(r).toMatchObject({ ok: true, plano: { campos: {}, mudancas: [] } })
   })
 })
