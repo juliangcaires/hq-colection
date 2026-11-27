@@ -5131,6 +5131,35 @@ describe('"a caminho": comprei, ainda não chegou (migration 0038)', () => {
     await db.query(`delete from itens where id = $1`, [outro])
   })
 
+  it('"A caminho" em lote (update direto, como marcarACaminhoEmLote): só desejos do dono, e a reserva some pelo gatilho', async () => {
+    const d1 = await salvar(null, { titulo: 'Lote 1', loja: 'Loja antiga', preco: 10 })
+    const d2 = await salvar(null, { titulo: 'Lote 2' })
+    const comprado = await salvar(null, { titulo: 'Lote comprado', estado: 'comprado', loja: 'X' })
+    const deOutro = (await admin(() => db.query<{ id: string }>(
+      `insert into itens(user_id, titulo, tipo, estado) values ($1, 'Do Beto', 'manga', 'desejo') returning id`, [OUTRO]
+    ))).rows[0].id
+    await como(OUTRO, () => db.query(`select presente_marcar($1)`, [d2]))
+    expect((await admin(() => db.query(`select 1 from presentes where item_id = $1`, [d2]))).rows).toHaveLength(1)
+
+    // O mesmo comando da action (loja/preço vazios não entram no SET). Sem o filtro de user_id, para provar que a RLS
+    // sozinha já barra o item do outro usuário; a action ainda filtra por user_id.
+    const marcados = (await db.query<{ id: string }>(
+      `update itens set pedido_em = '2026-11-27', previsao_chegada = '2026-12-10'
+        where id = any($1::uuid[]) and estado = 'desejo' returning id`,
+      [[d1, d2, comprado, deOutro]]
+    )).rows.map((r) => r.id).sort()
+    expect(marcados).toEqual([d1, d2].sort())
+    expect(await campos(d1)).toEqual({ estado: 'desejo', pedido_em: '2026-11-27', previsao_chegada: '2026-12-10', loja: 'Loja antiga', preco: '10.00' })
+    expect((await campos(comprado)).pedido_em).toBeNull()
+    expect((await admin(() => db.query<{ pedido_em: string | null }>(`select pedido_em from itens where id = $1`, [deOutro]))).rows[0].pedido_em).toBeNull()
+    // reserva apagada por trg_itens_limpar_presente_a_caminho (after update of pedido_em), sem passar por item_salvar
+    expect((await admin(() => db.query(`select 1 from presentes where item_id = $1`, [d2]))).rows).toHaveLength(0)
+    expect(titulos(await doAmigo('desejos'))).not.toContain('Lote 2')
+
+    await db.query(`delete from itens where id = any($1::uuid[])`, [[d1, d2, comprado]])
+    await admin(() => db.query(`delete from itens where id = $1`, [deOutro]))
+  })
+
   it('"Chegou": vira comprado, entra na coleção, no progresso da série e na vitrine; o pedido fica como histórico', async () => {
     const antes = (await db.query<{ tenho: number }>(`select tenho from series_com_resumo(null) where id = $1`, [serie])).rows[0]
     expect(Number(antes.tenho)).toBe(1)

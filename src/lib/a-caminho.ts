@@ -49,3 +49,43 @@ export function textoDaChegada(item: ComPedido, hoje: string): string {
   if (!item.previsao_chegada) return 'Sem previsão'
   return estaAtrasado(item, hoje) ? `Atrasado desde ${dataBr(item.previsao_chegada)}` : `Chega em ${dataBr(item.previsao_chegada)}`
 }
+
+/** Loja ou preço "preenchido": vazio (null, undefined, '') não conta — no lote, vazio quer dizer "manter o que está". */
+function preenchido<T>(v: T | null | undefined | ''): v is T {
+  return v !== null && v !== undefined && v !== ''
+}
+
+/**
+ * Campos gravados por "A caminho" em lote: pedido e previsão sempre (previsão vazia = sem previsão); loja e preço só
+ * quando vieram preenchidos — vazio mantém o que o item já tem (mesma regra do CSV).
+ */
+export function patchACaminho(d: {
+  pedido_em: string
+  previsao_chegada?: string | null
+  loja?: string | null
+  preco?: number | null
+}): { pedido_em: string; previsao_chegada: string | null; loja?: string; preco?: number } {
+  return {
+    pedido_em: d.pedido_em,
+    previsao_chegada: d.previsao_chegada || null,
+    ...(preenchido(d.loja) && { loja: d.loja }),
+    ...(preenchido(d.preco) && { preco: d.preco }),
+  }
+}
+
+/**
+ * Campos gravados por "Adquirir" em lote. Desejo comum: como sempre foi (loja/preço do diálogo, vazio = sem valor).
+ * Item a caminho: a compra já tem loja e preço do pedido, então vazio mantém (igual ao "Chegou"); preenchido sobrescreve.
+ */
+export function patchAdquirir(
+  d: { preco?: number | null; loja?: string | null; data_aquisicao: string },
+  aCaminho: boolean
+): { estado: 'comprado'; data_aquisicao: string; loja?: string | null; preco?: number | null } {
+  const base = { estado: 'comprado' as const, data_aquisicao: d.data_aquisicao }
+  if (!aCaminho) return { ...base, preco: d.preco ?? null, loja: d.loja || null }
+  return {
+    ...base,
+    ...(preenchido(d.loja) && { loja: d.loja }),
+    ...(preenchido(d.preco) && { preco: d.preco }),
+  }
+}

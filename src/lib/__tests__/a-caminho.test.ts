@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dataBr, estaACaminho, estaAtrasado, ordenarACaminho, separarACaminho, textoDaChegada } from '../a-caminho'
+import { dataBr, estaACaminho, estaAtrasado, ordenarACaminho, patchACaminho, patchAdquirir, separarACaminho, textoDaChegada } from '../a-caminho'
+import { aCaminhoInputSchema } from '../schemas'
 
 const d = (id: string, pedido_em: string | null, previsao_chegada: string | null = null, estado: 'desejo' | 'comprado' | 'lido' = 'desejo') => ({
   id,
@@ -71,5 +72,47 @@ describe('filtro de estado da coleção (?estado=)', () => {
     const lixo = lerFiltrosDaUrl({ estado: 'qualquer' })
     expect(lixo.estado).toBeUndefined()
     expect(lixo.aCaminho).toBeUndefined()
+  })
+})
+
+describe('patchACaminho (lote)', () => {
+  it('grava pedido e previsão; loja e preço só quando preenchidos', () => {
+    expect(patchACaminho({ pedido_em: '2026-11-27', previsao_chegada: '2026-12-10', loja: 'Amazon', preco: 39.9 })).toEqual({
+      pedido_em: '2026-11-27', previsao_chegada: '2026-12-10', loja: 'Amazon', preco: 39.9,
+    })
+    const vazio = patchACaminho({ pedido_em: '2026-11-27', previsao_chegada: '', loja: '', preco: null })
+    expect(vazio).toEqual({ pedido_em: '2026-11-27', previsao_chegada: null })
+    expect(vazio).not.toHaveProperty('loja')
+    expect(vazio).not.toHaveProperty('preco')
+  })
+  it('preço zero é preenchido (brinde), não vazio', () => {
+    expect(patchACaminho({ pedido_em: '2026-11-27', preco: 0 })).toMatchObject({ preco: 0 })
+  })
+})
+
+describe('patchAdquirir (lote)', () => {
+  it('desejo comum: como sempre, vazio grava sem valor', () => {
+    expect(patchAdquirir({ data_aquisicao: '2026-11-27', loja: '', preco: null }, false)).toEqual({
+      estado: 'comprado', data_aquisicao: '2026-11-27', loja: null, preco: null,
+    })
+  })
+  it('a caminho: vazio mantém loja e preço do pedido; preenchido sobrescreve', () => {
+    const vazio = patchAdquirir({ data_aquisicao: '2026-11-27', loja: '', preco: null }, true)
+    expect(vazio).toEqual({ estado: 'comprado', data_aquisicao: '2026-11-27' })
+    expect(patchAdquirir({ data_aquisicao: '2026-11-27', loja: 'Panini', preco: 20 }, true)).toEqual({
+      estado: 'comprado', data_aquisicao: '2026-11-27', loja: 'Panini', preco: 20,
+    })
+  })
+})
+
+describe('aCaminhoInputSchema', () => {
+  it('recusa previsão antes do pedido; aceita igual, depois ou vazia', () => {
+    expect(aCaminhoInputSchema.safeParse({ pedido_em: '2026-11-27', previsao_chegada: '2026-11-26' }).success).toBe(false)
+    expect(aCaminhoInputSchema.safeParse({ pedido_em: '2026-11-27', previsao_chegada: '2026-11-27' }).success).toBe(true)
+    expect(aCaminhoInputSchema.safeParse({ pedido_em: '2026-11-27', previsao_chegada: '' }).success).toBe(true)
+    expect(aCaminhoInputSchema.safeParse({ pedido_em: '2026-11-27', previsao_chegada: null }).success).toBe(true)
+  })
+  it('exige a data do pedido', () => {
+    expect(aCaminhoInputSchema.safeParse({ pedido_em: '' }).success).toBe(false)
   })
 })
