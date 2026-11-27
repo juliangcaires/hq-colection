@@ -624,7 +624,7 @@ export function ItemForm({
                     itemIds={[item.id]}
                     titulo={item.titulo}
                     disabled={alterado}
-                    className="h-11 rounded-xl bg-success px-[18px] text-[15px] font-bold text-primary-foreground hover:bg-success/90 hover:text-primary-foreground"
+                    className="h-11 rounded-xl px-[18px] text-[15px] font-bold"
                   />
                 ) : (
                   <Button
