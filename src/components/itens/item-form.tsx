@@ -907,6 +907,18 @@ export function ItemForm({
       <AdquirirDialog
         itemIds={[item.id]}
         titulo={item.titulo}
+        // Com o item já a caminho no banco (ex.: desmarcou a caixa sem salvar), "Comprei, ainda não chegou" vem com os
+        // dados atuais e "Já chegou" mantém loja e preço do pedido — o mesmo que o "Chegou".
+        aCaminho={{
+          inicial: estaACaminho(item)
+            ? {
+                pedido: item.pedido_em ?? '',
+                previsao: item.previsao_chegada ?? '',
+                loja: item.loja ?? '',
+                preco: item.preco?.toString() ?? '',
+              }
+            : undefined,
+        }}
         open={adquirindo}
         onOpenChange={setAdquirindo}
         onDone={() => router.refresh()}
