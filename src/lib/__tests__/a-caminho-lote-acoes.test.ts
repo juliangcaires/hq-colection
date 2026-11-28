@@ -184,3 +184,69 @@ describe('marcarAdquiriEmLote com item a caminho', () => {
     expect(achar(5)).toMatchObject({ estado: 'comprado', loja: 'Amazon', preco: 30 })
   })
 })
+
+describe('Adquirir com a escolha "Já chegou" / "Comprei, ainda não chegou" (plano + ações reais)', () => {
+  // O mesmo caminho do diálogo: planoDoEnvio monta, enviarPlano chama a ação.
+  async function adquirir(p: Parameters<typeof import('@/lib/aquisicao').planoDoEnvio>[0]) {
+    const { planoDoEnvio, enviarPlano } = await import('@/lib/aquisicao')
+    const plano = planoDoEnvio(p)
+    if ('erro' in plano) throw new Error(plano.erro)
+    return enviarPlano(plano, acoes)
+  }
+  const campos = { pedido: '2026-11-27', previsao: '', loja: '', preco: '' }
+
+  it('"Já chegou": vira comprado com loja, preço e data, como sempre', async () => {
+    const n = await adquirir({ chegada: 'chegou', modo: 'mesma', itens: [{ id: id(2), titulo: 'B' }], comum: { ...campos, loja: 'Amazon', preco: '10', data: '2026-11-20' } })
+    expect(n).toBe(1)
+    expect(achar(2)).toMatchObject({ estado: 'comprado', loja: 'Amazon', preco: 10, data_aquisicao: '2026-11-20', pedido_em: null })
+  })
+
+  it('"Ainda não chegou", um item: continua desejo, a caminho com pedido, previsão, loja e preço, sem compra', async () => {
+    const n = await adquirir({
+      chegada: 'a-caminho',
+      modo: 'mesma',
+      itens: [{ id: id(2), titulo: 'B' }],
+      comum: { pedido: '2026-11-27', previsao: '2026-12-10', loja: 'Amazon', preco: '39,90', data: '2026-11-27' },
+    })
+    expect(n).toBe(1)
+    expect(achar(2)).toMatchObject({
+      estado: 'desejo', pedido_em: '2026-11-27', previsao_chegada: '2026-12-10', loja: 'Amazon', preco: 39.9, data_aquisicao: null, compra_id: null,
+    })
+  })
+
+  it('"Ainda não chegou" em lote, "Mesma compra": todos com o mesmo compra_id (agrupados, "Chegou (N)")', async () => {
+    const n = await adquirir({ chegada: 'a-caminho', modo: 'mesma', itens: [1, 2, 3].map((k) => ({ id: id(k), titulo: `${k}` })), comum: campos })
+    expect(n).toBe(2) // o 3 é comprado: ignorado
+    expect(achar(1).compra_id).toBeTruthy()
+    expect(achar(2).compra_id).toBe(achar(1).compra_id)
+    expect(achar(1)).toMatchObject({ estado: 'desejo', pedido_em: '2026-11-27', loja: 'Amazon', preco: 39.9 }) // vazio mantém
+    expect(achar(3)).toMatchObject({ estado: 'comprado', pedido_em: null })
+  })
+
+  it('"Ainda não chegou" em lote, "Cada um com sua data": dados de cada item, sem compra', async () => {
+    await adquirir({
+      chegada: 'a-caminho',
+      modo: 'cada',
+      itens: [{ id: id(1), titulo: 'A' }, { id: id(2), titulo: 'B' }],
+      comum: campos,
+      porItem: {
+        [id(1)]: { ...campos, pedido: '2026-11-01', previsao: '2026-11-30' },
+        [id(2)]: { ...campos, pedido: '2026-11-20', loja: 'Comix', preco: '25' },
+      },
+    })
+    expect(achar(1)).toMatchObject({ estado: 'desejo', pedido_em: '2026-11-01', previsao_chegada: '2026-11-30', compra_id: null })
+    expect(achar(2)).toMatchObject({ estado: 'desejo', pedido_em: '2026-11-20', previsao_chegada: null, loja: 'Comix', preco: 25, compra_id: null })
+  })
+
+  it('previsão antes do pedido: recusa antes de chamar o servidor, nada muda', async () => {
+    await expect(
+      adquirir({ chegada: 'a-caminho', modo: 'mesma', itens: [{ id: id(2), titulo: 'B' }], comum: { ...campos, previsao: '2026-11-01' } })
+    ).rejects.toThrow('A previsão de chegada não pode ser antes do pedido')
+    expect(achar(2)).toMatchObject({ pedido_em: null })
+  })
+
+  it('item já a caminho, "Já chegou" com os dados atuais: vira comprado mantendo loja, preço e pedido', async () => {
+    await adquirir({ chegada: 'chegou', modo: 'mesma', itens: [{ id: id(5), titulo: 'E' }], comum: { ...campos, loja: 'Comix', preco: '25', data: '2026-11-27' } })
+    expect(achar(5)).toMatchObject({ estado: 'comprado', loja: 'Comix', preco: 25, pedido_em: '2026-11-01', previsao_chegada: '2026-11-30' })
+  })
+})
