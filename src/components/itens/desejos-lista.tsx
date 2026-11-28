@@ -236,7 +236,9 @@ export function DesejosLista({
       />
 
       <ACaminhoDialog
-        itemIds={Array.from(selecionados)}
+        itens={itens
+          .filter((i) => selecionados.has(i.id))
+          .map((i) => ({ id: i.id, titulo: i.titulo, capaUrl: capaMap.get(i.capa_url ?? '') ?? null }))}
         open={marcandoACaminho}
         onOpenChange={setMarcandoACaminho}
         onDone={() => {

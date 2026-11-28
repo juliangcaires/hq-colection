@@ -23,7 +23,7 @@ type Contexto = {
 
 const SelecaoContext = createContext<Contexto | null>(null)
 
-export type ItemSelecionavel = { id: string; estado: EstadoItem; titulo: string }
+export type ItemSelecionavel = { id: string; estado: EstadoItem; titulo: string; capaUrl?: string | null }
 
 /**
  * Modo de seleção da coleção: a barra (Selecionar / Remover / Marcar como lido) e o contexto que os
@@ -221,7 +221,7 @@ export function SelecaoItens({ itens, children }: { itens: ItemSelecionavel[]; c
       />
 
       <ACaminhoDialog
-        itemIds={idsDesejo}
+        itens={itens.filter((i) => idsDesejo.includes(i.id))}
         open={marcandoACaminho}
         onOpenChange={setMarcandoACaminho}
         onDone={() => {
