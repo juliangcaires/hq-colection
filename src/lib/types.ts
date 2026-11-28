@@ -74,6 +74,8 @@ export type Item = {
   pedido_em: string | null
   /** Previsão de chegada de um item a caminho (opcional). */
   previsao_chegada: string | null
+  /** Compra do lote "a caminho" (0039): itens com o mesmo id foram marcados juntos ("mesma compra"). */
+  compra_id: string | null
   created_at: string
   updated_at: string
 }

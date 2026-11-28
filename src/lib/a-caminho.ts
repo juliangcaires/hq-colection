@@ -89,3 +89,50 @@ export function patchAdquirir(
     ...(preenchido(d.preco) && { preco: d.preco }),
   }
 }
+
+/**
+ * Bloco da seção "A caminho" (0039): um item solto ou uma compra (itens marcados juntos no modo "mesma compra", com o
+ * mesmo `compra_id`). Só vira compra com 2 ou mais itens ainda a caminho — o que sobrou sozinho volta a ser card comum.
+ */
+export type BlocoACaminho<T> = { tipo: 'item'; item: T } | { tipo: 'compra'; compraId: string; itens: T[] }
+
+/**
+ * Agrupa por compra mantendo a ordem de `ordenarACaminho`: o bloco da compra fica na posição do seu primeiro item
+ * (a previsão mais próxima do grupo), então grupos e soltos seguem ordenados pela previsão, sem previsão por último.
+ */
+export function agruparACaminho<T extends ComPedido & { compra_id?: string | null }>(itens: T[]): BlocoACaminho<T>[] {
+  const porCompra = new Map<string, T[]>()
+  for (const i of itens) if (i.compra_id) porCompra.set(i.compra_id, [...(porCompra.get(i.compra_id) ?? []), i])
+  const blocos: BlocoACaminho<T>[] = []
+  const vistos = new Set<string>()
+  for (const i of itens) {
+    const grupo = i.compra_id ? porCompra.get(i.compra_id)! : null
+    if (!grupo || grupo.length < 2) {
+      blocos.push({ tipo: 'item', item: i })
+    } else if (!vistos.has(i.compra_id!)) {
+      vistos.add(i.compra_id!)
+      blocos.push({ tipo: 'compra', compraId: i.compra_id!, itens: grupo })
+    }
+  }
+  return blocos
+}
+
+/**
+ * Cabeçalho de uma compra: loja (a única; "Várias lojas" se os itens foram editados para lojas diferentes), pedido e
+ * previsão mais próximos, se há atrasado e o total do preço (null quando nenhum item tem preço).
+ */
+export function resumoDaCompra<T extends ComPedido & { loja?: string | null; preco?: number | null }>(
+  itens: T[],
+  hoje: string
+): { loja: string | null; pedido_em: string | null; previsao_chegada: string | null; atrasado: boolean; total: number | null } {
+  const lojas = Array.from(new Set(itens.map((i) => i.loja).filter((l): l is string => Boolean(l))))
+  const menor = (vs: (string | null | undefined)[]) => vs.filter((v): v is string => Boolean(v)).sort()[0] ?? null
+  const precos = itens.map((i) => i.preco).filter((p): p is number => p !== null && p !== undefined)
+  return {
+    loja: lojas.length === 0 ? null : lojas.length === 1 ? lojas[0] : 'Várias lojas',
+    pedido_em: menor(itens.map((i) => i.pedido_em)),
+    previsao_chegada: menor(itens.map((i) => i.previsao_chegada)),
+    atrasado: itens.some((i) => estaAtrasado(i, hoje)),
+    total: precos.length === 0 ? null : Math.round(precos.reduce((a, b) => a + b, 0) * 100) / 100,
+  }
+}
