@@ -63,6 +63,10 @@ export function DesejosLista({
   const [marcandoACaminho, setMarcandoACaminho] = useState(false)
   const [removendo, setRemovendo] = useState(false)
   const [isPending, startTransition] = useTransition()
+  // Título e capa dos selecionados: cartões do modo "cada um com sua data" (A caminho e Adquirir → ainda não chegou).
+  const volumesSelecionados = itens
+    .filter((i) => selecionados.has(i.id))
+    .map((i) => ({ id: i.id, titulo: i.titulo, capaUrl: capaMap.get(i.capa_url ?? '') ?? null }))
 
   // O Voltar da página do item volta para esta mesma visão (modo, busca, filtros, ordenação).
   const qs = searchParams.toString()
@@ -227,6 +231,7 @@ export function DesejosLista({
 
       <AdquirirDialog
         itemIds={Array.from(selecionados)}
+        aCaminho={{ volumes: volumesSelecionados }}
         open={adquirindo}
         onOpenChange={setAdquirindo}
         onDone={() => {
@@ -236,9 +241,7 @@ export function DesejosLista({
       />
 
       <ACaminhoDialog
-        itens={itens
-          .filter((i) => selecionados.has(i.id))
-          .map((i) => ({ id: i.id, titulo: i.titulo, capaUrl: capaMap.get(i.capa_url ?? '') ?? null }))}
+        itens={volumesSelecionados}
         open={marcandoACaminho}
         onOpenChange={setMarcandoACaminho}
         onDone={() => {
