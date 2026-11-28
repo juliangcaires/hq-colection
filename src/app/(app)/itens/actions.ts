@@ -8,12 +8,14 @@ import { ErroDeNegocio } from '@/lib/resultado'
 import {
   adquirirLoteSchema,
   aCaminhoLoteSchema,
+  aCaminhoPorItemSchema,
   estadoItemSchema,
   notaSchema,
   candidatoCapaSchema,
   criarVolumesInputSchema,
   itemInputSchema,
   type ACaminhoInput,
+  type ACaminhoPorItemInput,
   type AdquirirInput,
   type CriarVolumesInput,
   type ItemInput,
@@ -70,6 +72,8 @@ function dadosDoItem(p: ItemInput) {
     // "A caminho" (0038): idem: ausente mantém o que está gravado (quick add, ISBN e o app antigo não conhecem os campos).
     ...(p.pedido_em !== undefined && { pedido_em: p.pedido_em || null }),
     ...(p.previsao_chegada !== undefined && { previsao_chegada: p.previsao_chegada || null }),
+    // Compra do lote (0039): o formulário só manda null (ao tirar a marcação); ausente mantém.
+    ...(p.compra_id === null && { compra_id: null }),
   }
 }
 
@@ -229,9 +233,10 @@ export async function marcarChegou(itemIds: string[]) {
 }
 
 /**
- * "A caminho" em lote (0038): os desejos selecionados viram "comprei, ainda não chegou" com os mesmos pedido, previsão,
- * loja e preço. Só age sobre desejos do próprio usuário (o resto é ignorado; volta quantos foram marcados). Quem já está a
- * caminho tem pedido e previsão atualizados. Loja e preço vazios mantêm o que o item já tem.
+ * "A caminho" em lote, modo "mesma compra" (0038/0039): os desejos selecionados viram "comprei, ainda não chegou" com os
+ * mesmos pedido, previsão, loja e preço, ligados por um `compra_id` novo (gerado aqui; com um item só, fica sem compra).
+ * Só age sobre desejos do próprio usuário (o resto é ignorado; volta quantos foram marcados). Quem já está a caminho tem
+ * pedido e previsão atualizados e passa para a compra nova. Loja e preço vazios mantêm o que o item já tem.
  *
  * Update direto (como o Adquirir/Chegou), não `item_salvar`: o RPC regrava o item inteiro e as tags, e aqui só mudam
  * quatro colunas. O gatilho `trg_itens_limpar_presente_a_caminho` da 0038 é `after update of pedido_em`, então a reserva
@@ -247,7 +252,7 @@ async function marcarACaminhoEmLoteImpl(itemIds: string[], input: ACaminhoInput)
 
   const { data, error } = await supabase
     .from('itens')
-    .update(patchACaminho(parsed.dados))
+    .update({ ...patchACaminho(parsed.dados), compra_id: parsed.itemIds.length > 1 ? crypto.randomUUID() : null })
     .in('id', parsed.itemIds)
     .eq('user_id', user.id)
     .eq('estado', 'desejo')
@@ -263,6 +268,50 @@ async function marcarACaminhoEmLoteImpl(itemIds: string[], input: ACaminhoInput)
 
 export async function marcarACaminhoEmLote(itemIds: string[], input: ACaminhoInput) {
   return executar(() => marcarACaminhoEmLoteImpl(itemIds, input))
+}
+
+/**
+ * "A caminho" em lote, modo "cada um com sua data" (0039): pedido, previsão, loja e preço de cada item. As regras do
+ * lote valem item a item (só desejo do usuário; loja/preço vazios mantêm; previsão não antes do pedido — um item
+ * inválido recusa a lista inteira, sem gravar nada). Cada item fica sem compra (sai da compra em que estava).
+ */
+async function marcarACaminhoPorItemImpl(lista: ACaminhoPorItemInput) {
+  const parsed = aCaminhoPorItemSchema.parse(lista)
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) throw new ErroDeNegocio('Não autenticado')
+
+  // Um update por item (os dados mudam a cada um), em blocos para não abrir 500 requisições de uma vez.
+  let marcados = 0
+  for (let i = 0; i < parsed.length; i += 20) {
+    const resultados = await Promise.all(
+      parsed.slice(i, i + 20).map(({ itemId, ...dados }) =>
+        supabase
+          .from('itens')
+          .update({ ...patchACaminho(dados), compra_id: null })
+          .eq('id', itemId)
+          .eq('user_id', user.id)
+          .eq('estado', 'desejo')
+          .select('id')
+      )
+    )
+    for (const r of resultados) {
+      if (r.error) throw new Error(r.error.message)
+      marcados += (r.data ?? []).length
+    }
+  }
+  if (marcados === 0) throw new ErroDeNegocio('Nenhum dos itens selecionados está na lista de desejos.')
+
+  revalidateListagens()
+  revalidatePath('/series')
+  for (const { itemId } of parsed) revalidatePath(`/item/${itemId}`)
+  return marcados
+}
+
+export async function marcarACaminhoPorItem(lista: ACaminhoPorItemInput) {
+  return executar(() => marcarACaminhoPorItemImpl(lista))
 }
 
 const avaliacaoSchema = z.object({

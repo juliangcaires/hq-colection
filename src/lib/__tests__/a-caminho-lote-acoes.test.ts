@@ -50,7 +50,7 @@ beforeAll(async () => {
 }, 60_000)
 
 const item = (n: number, extra: Linha = {}): Linha => ({
-  id: id(n), user_id: EU, estado: 'desejo', pedido_em: null, previsao_chegada: null, loja: null, preco: null, data_aquisicao: null, ...extra,
+  id: id(n), user_id: EU, estado: 'desejo', pedido_em: null, previsao_chegada: null, loja: null, preco: null, data_aquisicao: null, compra_id: null, ...extra,
 })
 const achar = (n: number) => itens.find((i) => i.id === id(n))!
 
@@ -98,6 +98,76 @@ describe('marcarACaminhoEmLote', () => {
   it('nenhum desejo na seleção: erro de negócio', async () => {
     const r = await acoes.marcarACaminhoEmLote([id(3), id(4)], { pedido_em: '2026-11-27' })
     expect(r).toEqual({ ok: false, erro: 'Nenhum dos itens selecionados está na lista de desejos.' })
+  })
+})
+
+describe('marcarACaminhoEmLote: mesma compra (0039)', () => {
+  it('liga todos os itens marcados num compra_id novo; o que já estava a caminho passa para a compra nova', async () => {
+    achar(5).compra_id = 'compra-antiga'
+    await acoes.marcarACaminhoEmLote([1, 2, 5].map(id), { pedido_em: '2026-11-27' })
+    const compra = achar(1).compra_id
+    expect(compra).toMatch(/^[0-9a-f-]{36}$/)
+    expect(achar(2).compra_id).toBe(compra)
+    expect(achar(5).compra_id).toBe(compra)
+    // outra compra gera outro id
+    await acoes.marcarACaminhoEmLote([1, 2].map(id), { pedido_em: '2026-11-27' })
+    expect(achar(1).compra_id).not.toBe(compra)
+    expect(achar(1).compra_id).toBe(achar(2).compra_id)
+  })
+
+  it('um item só não forma compra (e sai da que estava)', async () => {
+    achar(5).compra_id = 'compra-antiga'
+    await acoes.marcarACaminhoEmLote([id(5)], { pedido_em: '2026-11-27' })
+    expect(achar(5).compra_id).toBeNull()
+  })
+})
+
+describe('marcarACaminhoPorItem: cada um com sua data (0039)', () => {
+  it('grava pedido, previsão, loja e preço de cada item; só desejos do usuário; sem compra', async () => {
+    achar(5).compra_id = 'compra-antiga'
+    const r = await acoes.marcarACaminhoPorItem([
+      { itemId: id(1), pedido_em: '2026-11-20', previsao_chegada: '2026-12-01' },
+      { itemId: id(2), pedido_em: '2026-11-25', loja: 'Panini', preco: 19.9 },
+      { itemId: id(3), pedido_em: '2026-11-25' },
+      { itemId: id(4), pedido_em: '2026-11-25' },
+      { itemId: id(5), pedido_em: '2026-11-26', previsao_chegada: '2026-12-24', loja: '' },
+    ])
+    expect(r).toEqual({ ok: true, data: 3 })
+    // loja/preço vazios mantêm o que o item já tem
+    expect(achar(1)).toMatchObject({ estado: 'desejo', pedido_em: '2026-11-20', previsao_chegada: '2026-12-01', loja: 'Amazon', preco: 39.9, compra_id: null })
+    expect(achar(2)).toMatchObject({ pedido_em: '2026-11-25', previsao_chegada: null, loja: 'Panini', preco: 19.9, compra_id: null })
+    expect(achar(5)).toMatchObject({ pedido_em: '2026-11-26', previsao_chegada: '2026-12-24', loja: 'Comix', preco: 25, compra_id: null })
+    expect(achar(3)).toMatchObject({ estado: 'comprado', pedido_em: null })
+    expect(achar(4)).toMatchObject({ pedido_em: null })
+  })
+
+  it('previsão antes do pedido em um item recusa a lista inteira, sem gravar nada', async () => {
+    const r = await acoes.marcarACaminhoPorItem([
+      { itemId: id(1), pedido_em: '2026-11-20' },
+      { itemId: id(2), pedido_em: '2026-11-27', previsao_chegada: '2026-11-20' },
+    ])
+    expect(r.ok).toBe(false)
+    if (!r.ok) expect(r.erro).toMatch(/previsão de chegada não pode ser antes do pedido/)
+    expect(achar(1).pedido_em).toBeNull()
+    expect(achar(2).pedido_em).toBeNull()
+  })
+
+  it('nenhum desejo na lista: erro de negócio', async () => {
+    const r = await acoes.marcarACaminhoPorItem([{ itemId: id(3), pedido_em: '2026-11-27' }])
+    expect(r).toEqual({ ok: false, erro: 'Nenhum dos itens selecionados está na lista de desejos.' })
+  })
+})
+
+describe('marcarChegou numa compra (0039)', () => {
+  it('"Chegou (N)": todos viram comprados com a data de hoje, loja/preço e compra_id mantidos', async () => {
+    await acoes.marcarACaminhoEmLote([id(1), id(5)], { pedido_em: '2026-11-27' })
+    const compra = achar(1).compra_id
+    const r = await acoes.marcarChegou([id(1), id(5)])
+    expect(r).toEqual({ ok: true, data: 2 })
+    for (const n of [1, 5]) expect(achar(n)).toMatchObject({ estado: 'comprado', compra_id: compra, pedido_em: '2026-11-27' })
+    expect(achar(1).data_aquisicao).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(achar(1)).toMatchObject({ loja: 'Amazon', preco: 39.9 })
+    expect(achar(5)).toMatchObject({ loja: 'Comix', preco: 25 })
   })
 })
 

@@ -289,7 +289,9 @@ export function VolumesGrid({
       />
 
       <ACaminhoDialog
-        itemIds={idsDesejo}
+        itens={marcados
+          .filter((i) => i.estado === 'desejo')
+          .map((i) => ({ id: i.id, titulo: i.titulo, capaUrl: capaMap.get(i.capa_url ?? '') ?? null }))}
         open={marcandoACaminho}
         onOpenChange={setMarcandoACaminho}
         onDone={() => {

@@ -40,6 +40,7 @@ type RawItemRow = {
   variante_de: string | null
   pedido_em: string | null
   previsao_chegada: string | null
+  compra_id: string | null
   created_at: string
   updated_at: string
   serie: {
@@ -130,11 +131,11 @@ export async function listarItens(
 /** O que um card de item precisa — sem tags, observações, preço etc. (o payload da lista era 1,1 MB). */
 export type ItemDeLista = Pick<
   ItemComRelacoes,
-  'id' | 'titulo' | 'estado' | 'prioridade' | 'preco' | 'numero_volume' | 'capa_url' | 'serie' | 'variante_de' | 'pedido_em' | 'previsao_chegada' | 'loja'
+  'id' | 'titulo' | 'estado' | 'prioridade' | 'preco' | 'numero_volume' | 'capa_url' | 'serie' | 'variante_de' | 'pedido_em' | 'previsao_chegada' | 'loja' | 'compra_id'
 >
 
 const CARD_SELECT =
-  'id, titulo, estado, prioridade, preco, numero_volume, capa_url, variante_de, pedido_em, previsao_chegada, loja, serie:series(id, nome, tipo, tem_numeracao)'
+  'id, titulo, estado, prioridade, preco, numero_volume, capa_url, variante_de, pedido_em, previsao_chegada, loja, compra_id, serie:series(id, nome, tipo, tem_numeracao)'
 
 /** Itens por chamada no `.in('id', …)` — URL do PostgREST tem limite de tamanho. */
 const IDS_POR_CONSULTA = 100

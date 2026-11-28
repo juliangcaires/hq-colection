@@ -64,6 +64,8 @@ export const itemInputSchema = z.object({
   pedido_em: dataIsoSchema.optional().nullable(),
   /** Previsão de chegada do item a caminho. Ausente = não mexe; null = sem previsão. */
   previsao_chegada: dataIsoSchema.optional().nullable(),
+  /** Compra do lote "a caminho" (0039). O formulário só limpa (null, ao tirar a marcação); ausente = não mexe. */
+  compra_id: z.null().optional(),
   tagIds: z.array(z.string().uuid()).default([]),
 })
 
@@ -140,8 +142,16 @@ export const aCaminhoLoteSchema = z.object({
   dados: aCaminhoInputSchema,
 })
 
+/** "A caminho" com dados por item (modo "cada um com sua data", 0039): as mesmas regras do lote, item a item. */
+export const aCaminhoPorItemSchema = z
+  .array(aCaminhoInputSchema.and(z.object({ itemId: z.string().uuid() })))
+  .min(1, 'Selecione ao menos um item')
+  .max(500)
+  .refine((l) => new Set(l.map((i) => i.itemId)).size === l.length, { message: 'Item repetido na lista' })
+
 export type AdquirirInput = z.infer<typeof adquirirInputSchema>
 export type ACaminhoInput = z.input<typeof aCaminhoInputSchema>
+export type ACaminhoPorItemInput = z.input<typeof aCaminhoPorItemSchema>
 export type AdquirirLoteInput = z.infer<typeof adquirirLoteSchema>
 export type CriarVolumesInput = z.infer<typeof criarVolumesInputSchema>
 

@@ -30,7 +30,7 @@ beforeAll(async () => {
     create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
     create role authenticated; create role anon;
   `)
-  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho']) {
+  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra']) {
     await db.exec(readFileSync(path.join(PASTA, `${f}.sql`), 'utf8'))
   }
   await db.exec(`
@@ -5181,5 +5181,131 @@ describe('"a caminho": comprei, ainda não chegou (migration 0038)', () => {
     expect(sql).not.toMatch(/alter table itens (drop|alter)/)
     expect(sql).not.toMatch(/not null default/)
     expect(sql).not.toMatch(/grant [^;]* on function privado\./)
+  })
+})
+
+describe('"a caminho" por compra (migration 0039)', () => {
+  // Ana (U) é a dona; Beto (OUTRO) é amigo aceito; link público com coleção, séries e desejos.
+  const COMPRA = 'cccccccc-0000-4000-8000-000000000039'
+  const como = async <T,>(uid: string, fn: () => Promise<T>): Promise<T> => {
+    await db.query(`select set_config('app.uid','${uid}',false)`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const comoAnon = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    await db.query(`select set_config('app.uid','',false)`)
+    await db.query(`reset role`)
+    await db.query(`set role anon`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`reset role`)
+      await db.query(`set role authenticated`)
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const admin = async <T,>(fn: () => Promise<T>): Promise<T> => {
+    await db.query(`reset role`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`set role authenticated`)
+    }
+  }
+  const salvar = async (id: string | null, dados: object) =>
+    (await db.query<{ id: string }>(`select item_salvar($1, $2::jsonb, '{}') id`, [id, JSON.stringify({ titulo: 'Item', tipo: 'manga', estado: 'desejo', ...dados })])).rows[0].id
+  const compraDe = async (id: string) =>
+    (await db.query<{ compra_id: string | null }>(`select compra_id::text from itens where id = $1`, [id])).rows[0].compra_id
+
+  let serie = ''
+  let a = ''
+  let b = ''
+  let token = ''
+
+  beforeAll(async () => {
+    await admin(async () => {
+      await db.exec(`
+        grant usage on schema public to anon;
+        delete from presentes; delete from compartilhamentos; delete from amizades; delete from favoritos;
+        delete from itens; delete from series; delete from perfis;
+      `)
+      await db.query(`insert into perfis(user_id, apelido, escopo_amigos) values ($1, 'ana', '{colecao,series,lidos,desejos}'), ($2, 'beto', '{colecao}')`, [U, OUTRO])
+    })
+    const amizade = (await como(OUTRO, () => db.query<{ id: string }>(`select amizade_solicitar('ana') id`))).rows[0].id
+    await db.query(`select amizade_responder($1, true)`, [amizade])
+    serie = (await db.query<{ id: string }>(`insert into series(user_id, nome, tipo, total_volumes) values ($1, 'Akira', 'manga', 3) returning id`, [U])).rows[0].id
+    a = await salvar(null, { titulo: 'Akira 1', serie_id: serie, numero_volume: 1, loja: 'Amazon', preco: 50 })
+    b = await salvar(null, { titulo: 'Akira 2', serie_id: serie, numero_volume: 2, loja: 'Amazon', preco: 50 })
+    // "Mesma compra": o update direto da action (mesmo pedido e o mesmo compra_id nos dois)
+    await db.query(`update itens set pedido_em = '2026-11-27', previsao_chegada = '2026-12-10', compra_id = $2 where id = any($1::uuid[]) and estado = 'desejo'`, [[a, b], COMPRA])
+    token = (await db.query<{ t: string }>(`select compartilhamento_gerar('{colecao,series,desejos}') t`)).rows[0].t
+  })
+
+  it('a coluna é nula por padrão e o lote grava o mesmo compra_id', async () => {
+    expect(await compraDe(a)).toBe(COMPRA)
+    expect(await compraDe(b)).toBe(COMPRA)
+    const solto = await salvar(null, { titulo: 'Solto' })
+    expect(await compraDe(solto)).toBeNull()
+    await db.query(`delete from itens where id = $1`, [solto])
+  })
+
+  it('item_salvar sem a chave (app antigo, formulário com a marcação) não tira o item da compra; null tira', async () => {
+    await salvar(a, { titulo: 'Akira 1', serie_id: serie, numero_volume: 1, loja: 'Amazon', preco: 50 })
+    expect(await compraDe(a)).toBe(COMPRA)
+    await salvar(a, { titulo: 'Akira 1', serie_id: serie, numero_volume: 1, loja: 'Amazon', preco: 50, pedido_em: '2026-11-27', previsao_chegada: '2026-12-12' })
+    expect(await compraDe(a)).toBe(COMPRA)
+    const tmp = await salvar(null, { titulo: 'Tmp', pedido_em: '2026-11-27', compra_id: COMPRA })
+    expect(await compraDe(tmp)).toBe(COMPRA)
+    // desmarcar "a caminho" no formulário: pedido e compra saem juntos
+    await salvar(tmp, { titulo: 'Tmp', pedido_em: null, previsao_chegada: null, compra_id: null })
+    expect(await compraDe(tmp)).toBeNull()
+    await db.query(`delete from itens where id = $1`, [tmp])
+  })
+
+  it('compra_id nunca sai para amigo nem link (formato da vitrine intacto)', async () => {
+    // os a caminho já não saem; depois do "Chegou" eles aparecem na coleção, ainda sem a compra
+    await db.query(`update itens set estado = 'comprado', data_aquisicao = '2026-11-28' where id = $1`, [b])
+    const tudo = JSON.stringify([
+      (await como(OUTRO, () => db.query(`select * from amigo_itens('ana', 'colecao', null)`))).rows,
+      (await como(OUTRO, () => db.query(`select * from amigo_itens('ana', 'serie', $1)`, [serie]))).rows,
+      (await como(OUTRO, () => db.query(`select * from amigo_itens('ana', 'desejos', null)`))).rows,
+      (await como(OUTRO, () => db.query(`select amigo_resumo('ana') r`))).rows,
+      (await como(OUTRO, () => db.query(`select * from amigo_series('ana')`))).rows,
+      (await comoAnon(() => db.query(`select * from link_itens($1, 'colecao', null)`, [token]))).rows,
+      (await comoAnon(() => db.query(`select * from link_itens($1, 'serie', $2)`, [token, serie]))).rows,
+      (await comoAnon(() => db.query(`select link_resumo($1) r`, [token]))).rows,
+    ])
+    expect(tudo).toContain('Akira 2')
+    expect(tudo).not.toMatch(/compra_id|cccccccc-0000-4000-8000-000000000039/)
+    const colunas = (await admin(() => db.query<{ attname: string }>(
+      `select a.attname from pg_attribute a join pg_type t on t.typrelid = a.attrelid where t.typname = 'vitrine_item' and a.attnum > 0`
+    ))).rows.map((r) => r.attname)
+    expect(colunas).not.toContain('compra_id')
+  })
+
+  it('"Chegou" mantém compra_id como histórico; o outro da compra continua a caminho', async () => {
+    expect(await compraDe(b)).toBe(COMPRA)
+    const linhas = (await db.query<{ titulo: string; estado: string }>(`select titulo, estado::text from itens where compra_id = $1 order by titulo`, [COMPRA])).rows
+    expect(linhas).toEqual([{ titulo: 'Akira 1', estado: 'desejo' }, { titulo: 'Akira 2', estado: 'comprado' }])
+  })
+
+  it('RLS: o outro usuário não enxerga nem mexe nos itens da compra', async () => {
+    const vistos = (await como(OUTRO, () => db.query(`select 1 from itens where compra_id = $1`, [COMPRA]))).rows
+    expect(vistos).toHaveLength(0)
+    const mexidos = (await como(OUTRO, () => db.query(`update itens set compra_id = null where compra_id = $1 returning id`, [COMPRA]))).rows
+    expect(mexidos).toHaveLength(0)
+  })
+
+  it('migration: só acrescenta (coluna nula, índice parcial) e não toca na camada privada nem nas funções de terceiros', () => {
+    const sql = readFileSync(path.join(PASTA, '0039_a_caminho_por_compra.sql'), 'utf8')
+    expect(sql).toContain('alter table itens add column compra_id uuid;')
+    expect(sql).toMatch(/create index itens_compra_id_idx on itens \(user_id, compra_id\) where compra_id is not null;/)
+    expect(sql).not.toMatch(/alter table itens (drop|alter)/)
+    expect(sql).not.toMatch(/not null default/)
+    const codigo = sql.replace(/--.*$/gm, '')
+    expect(codigo).not.toMatch(/privado\.|amigo_|link_|vitrine_item|grant /)
   })
 })

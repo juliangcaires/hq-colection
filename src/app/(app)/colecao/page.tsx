@@ -53,7 +53,7 @@ export default async function ColecaoPage({
   }))
 
   const agrupar = params.agrupar === '1'
-  const seletor = itens.map((i) => ({ id: i.id, estado: i.estado, titulo: i.titulo }))
+  const seletor = itens.map((i) => ({ id: i.id, estado: i.estado, titulo: i.titulo, capaUrl: capaMap.get(i.capa_url ?? '') ?? null }))
 
   return (
     <div className="flex flex-col gap-6">

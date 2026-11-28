@@ -185,6 +185,17 @@ body {
   html {
     @apply font-sans;
   }
+  /* Safari do iPhone dá largura intrínseca aos campos de data e eles vazam do diálogo/formulário: sem a aparência
+     nativa, o campo respeita `w-full`/`min-w-0`; o texto volta a ficar à esquerda, como nos outros campos. */
+  input:is([type='date'], [type='datetime-local'], [type='month'], [type='time']) {
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    max-width: 100%;
+  }
+  input::-webkit-date-and-time-value {
+    text-align: left;
+  }
 }
 /* Melhor volume da série (0030): borda dourada estática; o brilho só roda se o sistema permitir movimento. */
 .melhor-da-serie {

@@ -194,6 +194,8 @@ export function ItemForm({
           ...(estado === 'desejo' && {
             pedido_em: marcandoACaminho ? pedidoEm || hoje || hojeIso() : null,
             previsao_chegada: marcandoACaminho ? previsaoChegada || null : null,
+            // Tirar a marcação também tira o item da compra do lote (0039); marcado, a compra fica como está.
+            ...(!marcandoACaminho && { compra_id: null }),
           }),
           tagIds: Object.values(tagsPorTipo).flatMap((tags) => tags.map((t) => t.id)),
         }
