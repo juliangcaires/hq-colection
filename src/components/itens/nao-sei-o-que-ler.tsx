@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Dices } from 'lucide-react'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CapaDoSorteio } from '@/components/itens/capa-do-sorteio'
 import { ExplosaoDeConfete, Pow, Roleta } from '@/components/itens/festa-do-sorteio'
 import { listarSugestoesDeLeitura } from '@/app/(app)/itens/sorteio-actions'
@@ -32,6 +33,9 @@ type Fase =
 
 /** Quanto, no máximo, a roleta espera as capas baixarem antes de arrancar. */
 const ESPERA_PELAS_CAPAS = 900
+
+/** Valor de "Qualquer editora" no seletor; na tela, a escolha continua sendo o vazio. */
+const QUALQUER_EDITORA = '__qualquer__'
 
 /** Baixa as capas antes de elas passarem na tela; sem isso a roleta mostraria quadros em branco. */
 function preCarregar(sugestoes: SugestaoDeLeitura[]): Promise<unknown> {
@@ -153,6 +157,8 @@ export function NaoSeiOQueLer({ className }: { className?: string }) {
   }
 
   function trocarEditora(chave: string) {
+    // Confirmar a que já estava marcada não desfaz o resultado na tela.
+    if (chave === editora) return
     setEditora(chave)
     // O resultado na tela pode ser de outra editora: volta para antes do giro.
     setFase({ nome: 'pronto' })
@@ -164,6 +170,10 @@ export function NaoSeiOQueLer({ className }: { className?: string }) {
   const serie = sorteado ? [sorteado.serieNome, volume].filter(Boolean).join(' ') : ''
   const ocupado = fase.nome === 'carregando' || fase.nome === 'girando'
   const noPareo = filtrarPorEditora(sugestoes, editora || null)
+  const editorasDoSeletor = [
+    { value: QUALQUER_EDITORA, label: 'Qualquer editora' },
+    ...opcoes.map((o) => ({ value: o.chave, label: `${o.nome} (${o.total})` })),
+  ]
 
   return (
     <>
@@ -183,20 +193,25 @@ export function NaoSeiOQueLer({ className }: { className?: string }) {
               <label htmlFor={campoEditora} className="text-sm font-medium">
                 Quero algo da editora
               </label>
-              <select
+              <Select
                 id={campoEditora}
-                value={editora}
-                onChange={(e) => trocarEditora(e.target.value)}
+                items={editorasDoSeletor}
+                value={editora || QUALQUER_EDITORA}
+                onValueChange={(v) => trocarEditora(!v || v === QUALQUER_EDITORA ? '' : v)}
                 disabled={ocupado}
-                className="h-11 w-full min-w-0 rounded-lg border border-input bg-background px-3 text-base text-foreground disabled:opacity-60"
               >
-                <option value="">Qualquer editora</option>
-                {opcoes.map((o) => (
-                  <option key={o.chave} value={o.chave}>
-                    {o.nome} ({o.total})
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="h-11 w-full rounded-[10px] bg-surface-2">
+                  <SelectValue />
+                </SelectTrigger>
+                {/* align="start": centralizada, na reabertura por toque a lista nasce vazando pela direita e o celular afasta a tela. */}
+                <SelectContent align="start">
+                  {editorasDoSeletor.map((o) => (
+                    <SelectItem key={o.value} value={o.value} className="*:first:shrink *:first:whitespace-normal">
+                      {o.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           )}
 
