@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { listarFilaDeLeitura, listarSeriesComFuros, listarUltimosItens } from '@/lib/queries'
 import { urlsDeCapas } from '@/lib/supabase/capas'
 import { ItemCard } from '@/components/itens/item-card'
+import { NaoSeiOQueLer } from '@/components/itens/nao-sei-o-que-ler'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { StatTile } from '@/components/ui/stat-tile'
 import { TipoBadge } from '@/components/ui/tipo-badge'
@@ -122,6 +123,8 @@ export default async function Home() {
         </div>
         <ProgressBar value={lidos} max={obrasNaEstante} label="Progresso de leitura" />
       </section>
+
+      <NaoSeiOQueLer className="w-full sm:w-fit sm:px-5" />
 
       {filaDeLeitura.length > 0 && (
         <section className="flex flex-col gap-3">
