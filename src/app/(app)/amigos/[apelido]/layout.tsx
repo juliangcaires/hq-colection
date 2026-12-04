@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { lerAmigo } from './dados'
+import { lerAmigo, lerAmigosDoAmigo } from './dados'
 import { Avatar } from '@/components/ui/avatar'
 import { VitrineNav } from '@/components/vitrine/vitrine-nav'
 
@@ -9,6 +9,8 @@ export default async function LayoutDoAmigo({ children, params }: { children: Re
   const resumo = await lerAmigo(apelido)
   if (!resumo) notFound()
   const base = `/amigos/${resumo.apelido ?? apelido}`
+  // Sem a aba Coleção, a lista de amigos (que mora na página inicial do perfil) precisa de uma aba própria.
+  const abaAmigos = !resumo.escopo.includes('colecao') && Boolean((await lerAmigosDoAmigo(apelido))?.length)
 
   return (
     <div className="flex flex-col gap-5">
@@ -24,6 +26,7 @@ export default async function LayoutDoAmigo({ children, params }: { children: Re
           </div>
         </div>
         <VitrineNav base={`/amigos/${resumo.apelido ?? apelido}`} escopo={resumo.escopo} extras={[
+            ...(abaAmigos ? [{ href: base, rotulo: 'Amigos', exata: true }] : []),
             { href: `${base}/listas`, rotulo: 'Listas' },
             { href: `${base}/comparar`, rotulo: 'Comparar' },
           ]} />

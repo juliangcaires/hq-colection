@@ -4,16 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import type { SecaoCompartilhavel } from '@/lib/compartilhamento'
-
-export type SecaoDeNav = { sufixo: string; rotulo: string; requer: SecaoCompartilhavel }
-
-export const SECOES_DA_VITRINE: SecaoDeNav[] = [
-  { sufixo: '', rotulo: 'Coleção', requer: 'colecao' },
-  { sufixo: '/series', rotulo: 'Séries', requer: 'series' },
-  { sufixo: '/lidos', rotulo: 'Lidos', requer: 'lidos' },
-  { sufixo: '/ranking', rotulo: 'Ranking', requer: 'ranking' },
-  { sufixo: '/desejos', rotulo: 'Desejos', requer: 'desejos' },
-]
+import { SECOES_DA_VITRINE } from '@/lib/vitrine-secoes'
 
 /** Abas das seções que o escopo libera; extras (ex.: "Comparar" nos amigos) entram por `extras`. */
 export function VitrineNav({
@@ -23,12 +14,12 @@ export function VitrineNav({
 }: {
   base: string
   escopo: SecaoCompartilhavel[]
-  extras?: { href: string; rotulo: string }[]
+  extras?: { href: string; rotulo: string; exata?: boolean }[]
 }) {
   const pathname = usePathname()
   const abas = [
     ...SECOES_DA_VITRINE.filter((s) => escopo.includes(s.requer)).map((s) => ({ href: `${base}${s.sufixo}`, rotulo: s.rotulo, exata: s.sufixo === '' })),
-    ...extras.map((e) => ({ ...e, exata: false })),
+    ...extras.map((e) => ({ ...e, exata: e.exata ?? false })),
   ]
   if (abas.length === 0) return null
 

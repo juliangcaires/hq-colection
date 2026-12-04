@@ -118,7 +118,7 @@ function EstadoVazio({ situacao }: { situacao: NonNullable<ReturnType<typeof sit
     return (
       <div className={caixa}>
         <p className="text-muted-foreground">
-          Seus amigos ainda não compartilham as notas. Para aparecer aqui, cada um precisa ligar <span className="font-medium text-foreground">“amigos veem minhas notas”</span> em Amigos, na seção “O que meus amigos veem”.
+          Seus amigos ainda não compartilham as notas. Para aparecer aqui, cada um precisa ligar <span className="font-medium text-foreground">“Notas e críticas”</span> em Amigos, no botão “O que meus amigos veem”.
           Quem tem conta mais antiga talvez não tenha ligado. Você também só aparece para eles se ligar o seu.
         </p>
         <Button variant="outline" render={<Link href="/amigos" />} className="h-10">Abrir Amigos</Button>

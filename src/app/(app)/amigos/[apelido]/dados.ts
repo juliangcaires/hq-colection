@@ -1,5 +1,6 @@
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
+import { carregarAmigosDoAmigo, type AmigoDeAmigo } from '@/lib/amigos-de-amigo'
 import { carregarFavoritosDoAmigo, type Favorito } from '@/lib/favoritos'
 import { carregarResumo, type ResumoVitrine } from '@/lib/vitrine'
 
@@ -16,5 +17,15 @@ export const lerFavoritosDoAmigo = cache(async (apelido: string): Promise<Favori
   } catch (e) {
     console.error('[favoritos] não carregou os favoritos do amigo', e)
     return []
+  }
+})
+
+/** Amigos do amigo (null = ele não mostra a lista, ou a leitura falhou: o perfil abre mesmo assim). */
+export const lerAmigosDoAmigo = cache(async (apelido: string): Promise<AmigoDeAmigo[] | null> => {
+  try {
+    return await carregarAmigosDoAmigo(await createClient(), apelido)
+  } catch (e) {
+    console.error('[amigos] não carregou os amigos do amigo', e)
+    return null
   }
 })

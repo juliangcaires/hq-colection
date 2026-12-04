@@ -87,6 +87,15 @@ export async function atualizarEscopoDosAmigos(escopo: string[]) {
   return executar(() => atualizarEscopoDosAmigosImpl(escopo))
 }
 
+/** "Lista de amigos" (0040): meus amigos veem a minha lista e eu posso aparecer na deles. Nasce desligada. */
+async function atualizarListaDeAmigosImpl(visivel: boolean) {
+  await rpcAutenticado('amigos_lista_configurar', { p_visivel: z.boolean().parse(visivel) })
+  revalidatePath('/amigos')
+}
+export async function atualizarListaDeAmigos(visivel: boolean) {
+  return executar(() => atualizarListaDeAmigosImpl(visivel))
+}
+
 const itemIdSchema = z.string().uuid()
 
 /** "Vou dar esse": reserva um desejo de um amigo. O dono da lista nunca vê a marcação. */
