@@ -21,6 +21,16 @@ export type ItemParaSorteio = {
   created_at: string
 }
 
+/** O que a tela do sorteio mostra de cada candidato (vem de `listarSugestoesDeLeitura`). */
+export type SugestaoDeLeitura = {
+  chave: string
+  id: string
+  titulo: string
+  serieNome: string | null
+  numeroVolume: number | null
+  capaUrl: string | null
+}
+
 export type Candidato<T extends ItemParaSorteio> = {
   /** Id da série, ou do item quando é volume avulso: é o que o "Sortear de novo" evita repetir. */
   chave: string
@@ -93,4 +103,26 @@ export function sortearCandidato<C extends { chave: string }>(
   const disponiveis = outros.length > 0 ? outros : candidatos
   if (disponiveis.length === 0) return null
   return disponiveis[Math.min(disponiveis.length - 1, Math.floor(aleatorio() * disponiveis.length))]
+}
+
+/** Quanto cada capa fica na tela durante o embaralhamento (ms): começa rápido e vai freando. */
+export const RITMO_DO_SORTEIO = [70, 70, 75, 80, 85, 95, 105, 120, 140, 165, 195, 230, 270] as const
+
+/**
+ * As capas que passam antes de o sorteado aparecer: uma por batida do ritmo, sem repetir a mesma em batidas seguidas
+ * e sem terminar no próprio sorteado (senão o "parou" não se percebe). Com um candidato só, repete ele.
+ */
+export function quadrosDoSorteio<C extends { chave: string }>(
+  candidatos: readonly C[],
+  sorteado: C,
+  quantos: number = RITMO_DO_SORTEIO.length,
+  aleatorio: () => number = Math.random
+): C[] {
+  const quadros: C[] = []
+  for (let i = 0; i < quantos; i++) {
+    const evitar = i === quantos - 1 ? sorteado.chave : null
+    const semEles = candidatos.filter((c) => c.chave !== quadros[i - 1]?.chave && c.chave !== evitar)
+    quadros.push(sortearCandidato(semEles.length > 0 ? semEles : candidatos, null, aleatorio) ?? sorteado)
+  }
+  return quadros
 }

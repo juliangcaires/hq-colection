@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { candidatosDeLeitura, sortearCandidato, type ItemParaSorteio } from '@/lib/sorteio-leitura'
+import { candidatosDeLeitura, quadrosDoSorteio, sortearCandidato, type ItemParaSorteio } from '@/lib/sorteio-leitura'
 
 function item(id: string, extra: Partial<ItemParaSorteio> = {}): ItemParaSorteio {
   return { id, serie_id: null, numero_volume: null, estado: 'comprado', variante_de: null, created_at: '2026-01-01T00:00:00Z', ...extra }
@@ -100,5 +100,22 @@ describe('sortearCandidato', () => {
 
   it('com um só candidato, ele volta', () => {
     expect(sortearCandidato([{ chave: 'a' }], 'a')).toEqual({ chave: 'a' })
+  })
+})
+
+describe('quadrosDoSorteio', () => {
+  const candidatos = [{ chave: 'a' }, { chave: 'b' }, { chave: 'c' }]
+
+  it('não repete capa em batidas seguidas nem para no sorteado antes da hora', () => {
+    for (const x of [0, 0.5, 0.999]) {
+      const quadros = quadrosDoSorteio(candidatos, candidatos[0], 8, () => x)
+      expect(quadros).toHaveLength(8)
+      quadros.forEach((q, i) => expect(q.chave).not.toBe(quadros[i - 1]?.chave))
+      expect(quadros[7].chave).not.toBe('a')
+    }
+  })
+
+  it('com um candidato só, repete ele', () => {
+    expect(quadrosDoSorteio([candidatos[0]], candidatos[0], 3)).toEqual([candidatos[0], candidatos[0], candidatos[0]])
   })
 })
