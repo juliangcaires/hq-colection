@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
-import { SeletorDeSecoes } from '@/components/configuracoes/seletor-de-secoes'
 import {
   atualizarEscopoDosAmigos,
   desfazerAmizade,
@@ -45,21 +44,19 @@ const lerDispensado = () => {
 
 const nomeDe = (a: LinhaDeAmizade) => a.nome_exibicao || a.apelido || 'Alguém'
 
-/** Lista de amigos, pedidos, convite por link e escopo que os amigos veem. */
+/** Lista de amigos, pedidos e convite por link. O escopo que os amigos veem fica em `ConfiguracaoDosAmigos`. */
 export function PainelDeAmigos({
   amizades,
-  escopoInicial,
+  escopo,
   temApelido,
 }: {
   amizades: LinhaDeAmizade[]
-  escopoInicial: SecaoCompartilhavel[]
+  escopo: SecaoCompartilhavel[]
   temApelido: boolean
 }) {
   const router = useRouter()
   const [apelido, setApelido] = useState('')
   const [convite, setConvite] = useState<string | null>(null)
-  const [escopo, setEscopo] = useState<SecaoCompartilhavel[]>(escopoInicial)
-  const [salvo, setSalvo] = useState<SecaoCompartilhavel[]>(escopoInicial)
   const [desfazendo, setDesfazendo] = useState<LinhaDeAmizade | null>(null)
   const [isPending, startTransition] = useTransition()
 
@@ -68,8 +65,7 @@ export function PainelDeAmigos({
   const amigos = amizades.filter((a) => a.direcao === 'amigo')
   const avisoDispensado = useSyncExternalStore(assinar, lerDispensado, () => true)
   const [dispensadoAgora, setDispensadoAgora] = useState(false)
-  const mostrarAvisoNotas = amigos.length > 0 && !salvo.includes('notas_criticas') && !avisoDispensado && !dispensadoAgora
-  const escopoMudou = [...escopo].sort().join() !== [...salvo].sort().join()
+  const mostrarAvisoNotas = amigos.length > 0 && !escopo.includes('notas_criticas') && !avisoDispensado && !dispensadoAgora
 
   function executarAcao(fn: () => Promise<unknown>, sucesso: string) {
     startTransition(async () => {
@@ -101,12 +97,7 @@ export function PainelDeAmigos({
             className="h-10"
             disabled={isPending}
             onClick={() =>
-              executarAcao(async () => {
-                const novo = [...salvo, 'notas_criticas' as const]
-                desembrulhar(await atualizarEscopoDosAmigos(novo))
-                setSalvo(novo)
-                setEscopo((atual) => (atual.includes('notas_criticas') ? atual : [...atual, 'notas_criticas']))
-              }, 'Seus amigos agora veem suas notas')
+              executarAcao(async () => desembrulhar(await atualizarEscopoDosAmigos([...escopo, 'notas_criticas'])), 'Seus amigos agora veem suas notas')
             }
           >
             Ligar
@@ -240,26 +231,6 @@ export function PainelDeAmigos({
               ))}
             </ul>
           </div>
-        )}
-      </section>
-
-      <section className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-[18px]" aria-label="O que os amigos veem">
-        <h2 className="font-heading text-lg font-bold">O que meus amigos veem</h2>
-        <p className="text-sm text-muted-foreground">Vale só para amigos aceitos e é separado do link público. Preço, loja e data de compra nunca aparecem. “Notas e críticas” compartilha a nota e a crítica pública; crítica privada nunca sai.</p>
-        <SeletorDeSecoes valor={escopo} onChange={setEscopo} disabled={isPending} idBase="amigos" />
-        {escopoMudou && (
-          <Button
-            className="h-11 w-fit"
-            disabled={isPending || escopo.length === 0}
-            onClick={() =>
-              executarAcao(async () => {
-                desembrulhar(await atualizarEscopoDosAmigos(escopo))
-                setSalvo(escopo)
-              }, 'Seções atualizadas')
-            }
-          >
-            Salvar seções
-          </Button>
         )}
       </section>
 

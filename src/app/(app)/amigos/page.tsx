@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { ListChecks } from 'lucide-react'
 import { createClient } from '@/lib/supabase/server'
+import { ConfiguracaoDosAmigos } from '@/components/amigos/configuracao-dos-amigos'
 import { PainelDeAmigos, type LinhaDeAmizade } from '@/components/amigos/painel-de-amigos'
 import type { SecaoCompartilhavel } from '@/lib/compartilhamento'
 
@@ -16,10 +17,14 @@ export default async function AmigosPage() {
     userId ? supabase.from('perfis').select('apelido, escopo_amigos').eq('user_id', userId).maybeSingle() : Promise.resolve({ data: null }),
   ])
   if (error) throw new Error(error.message)
+  const escopo = (perfil?.escopo_amigos as SecaoCompartilhavel[] | undefined) ?? ['colecao', 'series', 'lidos', 'notas_criticas']
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="font-heading text-[28px] font-extrabold tracking-tight text-foreground">Amigos</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-heading text-[28px] font-extrabold tracking-tight text-foreground">Amigos</h1>
+        <ConfiguracaoDosAmigos escopo={escopo} />
+      </div>
       <Link
         href="/listas"
         className="flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-card p-3 hover:bg-white/[0.03] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
@@ -34,7 +39,7 @@ export default async function AmigosPage() {
       </Link>
       <PainelDeAmigos
         amizades={(amizades ?? []) as LinhaDeAmizade[]}
-        escopoInicial={((perfil?.escopo_amigos as SecaoCompartilhavel[] | undefined) ?? ['colecao', 'series', 'lidos', 'notas_criticas'])}
+        escopo={escopo}
         temApelido={Boolean(perfil?.apelido)}
       />
     </div>
