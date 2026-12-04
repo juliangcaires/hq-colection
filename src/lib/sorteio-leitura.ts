@@ -1,3 +1,5 @@
+import { editoraCanonica } from '@/lib/casamento'
+import { normalizarTexto } from '@/lib/texto'
 import type { EstadoItem } from '@/lib/types'
 
 /**
@@ -10,6 +12,7 @@ import type { EstadoItem } from '@/lib/types'
  * - Número repetido na série vale um volume só (como no progresso da série): se um deles foi lido, o número está lido.
  * - Volume emprestado não é sorteado. Se o próximo da série está emprestado (e não há outro exemplar do mesmo número em
  *   casa), a série inteira espera: pular para o seguinte quebraria a ordem de leitura.
+ * - O filtro por editora vem DEPOIS da escolha do próximo volume: ele nunca faz a série pular para um volume de outra editora.
  */
 
 export type ItemParaSorteio = {
@@ -29,6 +32,8 @@ export type SugestaoDeLeitura = {
   serieNome: string | null
   numeroVolume: number | null
   capaUrl: string | null
+  /** Editoras do volume sorteável (tags do item e da série), já com o nome canônico. Vazio = sem editora. */
+  editoras: string[]
 }
 
 export type Candidato<T extends ItemParaSorteio> = {
@@ -103,6 +108,73 @@ export function sortearCandidato<C extends { chave: string }>(
   const disponiveis = outros.length > 0 ? outros : candidatos
   if (disponiveis.length === 0) return null
   return disponiveis[Math.min(disponiveis.length - 1, Math.floor(aleatorio() * disponiveis.length))]
+}
+
+/** Chave de comparação de editora: "Panini Comics", "panini" e "Editora Panini" são a mesma. */
+export function chaveDaEditora(nome: string): string {
+  return normalizarTexto(editoraCanonica(nome) ?? nome) || nome.trim().toLowerCase()
+}
+
+/** Nomes canônicos, sem repetição, das tags do tipo `editora` (recebe as tags efetivas: as do item e as da série). */
+export function editorasDasTags(tags: readonly ({ nome: string; tipo: string } | null)[]): string[] {
+  const porChave = new Map<string, string>()
+  for (const tag of tags) {
+    if (tag?.tipo !== 'editora') continue
+    const nome = tag.nome.trim()
+    if (!nome) continue
+    const chave = chaveDaEditora(nome)
+    if (!porChave.has(chave)) porChave.set(chave, editoraCanonica(nome) ?? nome)
+  }
+  return [...porChave.values()]
+}
+
+export type OpcaoDeEditora = { chave: string; nome: string; total: number }
+
+/** As editoras que têm ao menos um candidato, em ordem alfabética, com quantos candidatos cada uma tem. */
+export function editorasComCandidatos(candidatos: readonly { editoras: readonly string[] }[]): OpcaoDeEditora[] {
+  const opcoes = new Map<string, OpcaoDeEditora>()
+  for (const candidato of candidatos) {
+    for (const nome of candidato.editoras) {
+      const chave = chaveDaEditora(nome)
+      const opcao = opcoes.get(chave)
+      if (!opcao) {
+        opcoes.set(chave, { chave, nome, total: 1 })
+        continue
+      }
+      opcao.total++
+      // Grafias diferentes sem apelido conhecido ("Dark Horse" / "dark horse"): fica sempre a mesma, venha quem vier primeiro.
+      if (nome.localeCompare(opcao.nome, 'pt-BR') > 0) opcao.nome = nome
+    }
+  }
+  return [...opcoes.values()].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+}
+
+/** `chave` null = "Qualquer editora". Candidato sem editora só aparece nesse caso. */
+export function filtrarPorEditora<C extends { editoras: readonly string[] }>(candidatos: readonly C[], chave: string | null): C[] {
+  if (chave === null) return [...candidatos]
+  return candidatos.filter((c) => c.editoras.some((nome) => chaveDaEditora(nome) === chave))
+}
+
+/** Posição do sorteado na fita da roleta: tudo antes dela passa correndo pelo marcador. */
+export const PARADA_DA_ROLETA = 28
+/** Capas depois da parada, para a fita não acabar à direita do marcador. */
+const SOBRA_DA_ROLETA = 4
+export const TAMANHO_DA_ROLETA = PARADA_DA_ROLETA + 1 + SOBRA_DA_ROLETA
+
+/**
+ * A fita de capas da roleta, com o sorteado em `PARADA_DA_ROLETA`. É montada a partir da parada, para os dois lados:
+ * assim não há capa igual lado a lado (nem colada no sorteado). Com um candidato só, repete ele.
+ */
+export function fitaDaRoleta<C extends { chave: string }>(
+  candidatos: readonly C[],
+  sorteado: C,
+  aleatorio: () => number = Math.random
+): C[] {
+  const fita: C[] = new Array(TAMANHO_DA_ROLETA).fill(sorteado)
+  const vizinho = (de: C) => sortearCandidato(candidatos, de.chave, aleatorio) ?? sorteado
+  for (let i = PARADA_DA_ROLETA - 1; i >= 0; i--) fita[i] = vizinho(fita[i + 1])
+  for (let i = PARADA_DA_ROLETA + 1; i < TAMANHO_DA_ROLETA; i++) fita[i] = vizinho(fita[i - 1])
+  return fita
 }
 
 /** Quanto cada capa fica na tela durante o embaralhamento (ms): começa rápido e vai freando. */
