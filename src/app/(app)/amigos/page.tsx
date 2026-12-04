@@ -12,9 +12,11 @@ export default async function AmigosPage() {
   const { data: claims } = await supabase.auth.getClaims()
   const userId = claims?.claims.sub
 
-  const [{ data: amizades, error }, { data: perfil }] = await Promise.all([
+  const [{ data: amizades, error }, { data: perfil }, { data: lista }] = await Promise.all([
     supabase.rpc('amigos_listar'),
     userId ? supabase.from('perfis').select('apelido, escopo_amigos').eq('user_id', userId).maybeSingle() : Promise.resolve({ data: null }),
+    // Separada de propósito: se a coluna (0040) ainda não existir no banco, o resto do perfil continua vindo.
+    userId ? supabase.from('perfis').select('lista_amigos_visivel').eq('user_id', userId).maybeSingle() : Promise.resolve({ data: null }),
   ])
   if (error) throw new Error(error.message)
   const escopo = (perfil?.escopo_amigos as SecaoCompartilhavel[] | undefined) ?? ['colecao', 'series', 'lidos', 'notas_criticas']
@@ -23,7 +25,7 @@ export default async function AmigosPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="font-heading text-[28px] font-extrabold tracking-tight text-foreground">Amigos</h1>
-        <ConfiguracaoDosAmigos escopo={escopo} />
+        <ConfiguracaoDosAmigos escopo={escopo} listaVisivel={Boolean(lista?.lista_amigos_visivel)} />
       </div>
       <Link
         href="/listas"

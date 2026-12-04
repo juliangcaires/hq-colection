@@ -30,7 +30,7 @@ beforeAll(async () => {
     create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
     create role authenticated; create role anon;
   `)
-  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra']) {
+  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos']) {
     await db.exec(readFileSync(path.join(PASTA, `${f}.sql`), 'utf8'))
   }
   await db.exec(`
@@ -5307,5 +5307,132 @@ describe('"a caminho" por compra (migration 0039)', () => {
     expect(sql).not.toMatch(/not null default/)
     const codigo = sql.replace(/--.*$/gm, '')
     expect(codigo).not.toMatch(/privado\.|amigo_|link_|vitrine_item|grant /)
+  })
+})
+
+describe('amigos de amigos (migration 0040)', () => {
+  // Ana (U) é amiga de Beto (o perfil aberto). Beto é amigo de Caio, Duda, Eva, Fabi e Gil.
+  const ID = (n: number) => `40404040-0000-0000-0000-${String(n).padStart(12, '0')}`
+  const [BETO, CAIO, DUDA, EVA, FABI, GIL, ESTRANHO] = [1, 2, 3, 4, 5, 6, 7].map(ID)
+  const PESSOAS = [
+    [U, 'ana40'], [BETO, 'beto40'], [CAIO, 'caio40'], [DUDA, 'duda40'], [EVA, 'eva40'], [FABI, 'fabi40'], [GIL, 'gil40'], [ESTRANHO, 'zeca40'],
+  ] as const
+  type Linha = { apelido: string; nome: string; avatar_url: string | null; relacao: string }
+
+  const como = async <T,>(uid: string, fn: () => Promise<T>): Promise<T> => {
+    await db.query(`select set_config('app.uid','${uid}',false)`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const ligar = (uid: string, v = true) => como(uid, () => db.query(`select amigos_lista_configurar($1)`, [v]))
+  const listaDe = (apelido: string) => async () => (await db.query<{ l: Linha[] | null }>(`select amigo_amigos($1) l`, [apelido])).rows[0].l
+  const deBeto = listaDe('beto40')
+  const apelidos = async () => (await deBeto())?.map((p) => p.apelido) ?? null
+  const amizade = async (de: string, para: string, aceita = true) => {
+    const apelido = PESSOAS.find(([id]) => id === para)![1]
+    const id = await como(de, async () => (await db.query<{ id: string }>(`select amizade_solicitar($1) id`, [apelido])).rows[0].id)
+    if (aceita) await como(para, () => db.query(`select amizade_responder($1, true)`, [id]))
+    return id
+  }
+
+  beforeAll(async () => {
+    await db.query(`reset role`)
+    await db.query(`delete from amizades`)
+    await db.query(`delete from perfis`)
+    for (const [id] of PESSOAS) await db.query(`insert into auth.users values ($1) on conflict do nothing`, [id])
+    await db.query(`set role authenticated`)
+    for (const [id, apelido] of PESSOAS) await como(id, () => db.query(`insert into perfis(user_id, apelido) values ($1, $2)`, [id, apelido]))
+    await como(CAIO, () => db.query(`update perfis set nome_exibicao = 'Caio Silva' where user_id = $1`, [CAIO]))
+    await amizade(U, BETO)
+    for (const outro of [CAIO, DUDA, EVA, FABI, GIL]) await amizade(BETO, outro)
+  })
+
+  it('nasce desligada: ninguém vê a lista e ninguém aparece', async () => {
+    const { rows } = await db.query<{ v: boolean }>(`select lista_amigos_visivel v from perfis where user_id = $1`, [U])
+    expect(rows).toEqual([{ v: false }])
+    expect(await deBeto()).toBeNull()
+  })
+
+  it('desligada no dono: não há lista, mesmo com os outros ligados', async () => {
+    for (const id of [CAIO, DUDA, EVA, FABI]) await ligar(id)
+    expect(await deBeto()).toBeNull()
+  })
+
+  it('ligada no dono: só aparece quem também ligou, nunca você', async () => {
+    await ligar(BETO)
+    await ligar(U) // a própria Ana é amiga de Beto: não aparece para si mesma
+    expect(await apelidos()).toEqual(['caio40', 'duda40', 'eva40', 'fabi40']) // Gil não ligou
+    await ligar(EVA, false)
+    expect(await apelidos()).toEqual(['caio40', 'duda40', 'fabi40'])
+    await ligar(EVA)
+  })
+
+  it('de cada pessoa só saem nome, apelido, foto e a relação comigo; antes da amizade nada da coleção', async () => {
+    await como(CAIO, () => db.query(`select item_salvar(null, '{"titulo":"Gibi do Caio","tipo":"hq","estado":"comprado"}'::jsonb, '{}')`))
+    const lista = (await deBeto())!
+    expect(lista[0]).toEqual({ apelido: 'caio40', nome: 'Caio Silva', avatar_url: null, relacao: 'nenhuma' })
+    for (const p of lista) expect(Object.keys(p).sort()).toEqual(['apelido', 'avatar_url', 'nome', 'relacao'])
+    expect((await db.query<{ r: unknown }>(`select amigo_resumo('caio40') r`)).rows[0].r).toBeNull()
+    expect((await db.query(`select * from amigo_itens('caio40', 'colecao')`)).rows).toHaveLength(0)
+    expect((await db.query(`select * from perfis where user_id <> $1`, [U])).rows).toHaveLength(0) // RLS: a tabela segue fechada
+  })
+
+  it('o pedido segue o fluxo de sempre e a relação acompanha: enviada, recebida e amigo', async () => {
+    const meu = await amizade(U, CAIO, false)
+    await amizade(DUDA, U, false)
+    await amizade(U, EVA)
+    expect((await deBeto())!.map((p) => [p.apelido, p.relacao])).toEqual([
+      ['caio40', 'enviada'], ['duda40', 'recebida'], ['eva40', 'amigo'], ['fabi40', 'nenhuma'],
+    ])
+    expect((await db.query(`select * from amigo_itens('caio40', 'colecao')`)).rows).toHaveLength(0) // pendente não libera nada
+    await como(CAIO, () => db.query(`select amizade_responder($1, true)`, [meu]))
+    expect((await deBeto())![0].relacao).toBe('amigo')
+  })
+
+  it('quem não é amigo aceito não vê: estranho, pedido pendente, apelido inexistente, o próprio e amizade desfeita', async () => {
+    await como(ESTRANHO, async () => expect(await deBeto()).toBeNull())
+    const id = await amizade(ESTRANHO, BETO, false)
+    await como(ESTRANHO, async () => expect(await deBeto()).toBeNull())
+    await como(ESTRANHO, () => db.query(`select amizade_desfazer($1)`, [id]))
+    expect(await listaDe('ninguem40')()).toBeNull()
+    expect(await listaDe('ana40')()).toBeNull()
+    // Fabi ligou, mas é amiga de Beto, não da Ana: a Ana não abre a lista dela
+    expect(await listaDe('fabi40')()).toBeNull()
+    const { rows: [{ id: comBeto }] } = await db.query<{ id: string }>(`select amizade_id id from amigos_listar() where apelido = 'beto40'`)
+    await db.query(`select amizade_desfazer($1)`, [comBeto])
+    expect(await deBeto()).toBeNull()
+    await amizade(U, BETO)
+    expect(await deBeto()).not.toBeNull()
+  })
+
+  it('desligar corta na hora, e a opção não mexe no escopo dos amigos', async () => {
+    const antes = (await como(BETO, () => db.query(`select escopo_amigos from perfis where user_id = $1`, [BETO]))).rows
+    await ligar(BETO, false)
+    expect(await deBeto()).toBeNull()
+    expect((await como(BETO, () => db.query(`select escopo_amigos from perfis where user_id = $1`, [BETO]))).rows).toEqual(antes)
+    await ligar(BETO)
+  })
+
+  it('link público e visitante sem conta nunca têm a lista', async () => {
+    const token = await como(BETO, async () => (await db.query<{ t: string }>(`select compartilhamento_gerar('{colecao,series,lidos,notas_criticas,ranking,desejos}') t`)).rows[0].t)
+    const resumo = (await db.query<{ r: unknown }>(`select link_resumo($1) r`, [token])).rows[0].r
+    expect(resumo).not.toBeNull()
+    expect(JSON.stringify(resumo)).not.toMatch(/caio40|duda40|lista_amigos|amigos/i)
+    // a opção não é uma seção: o link (e o escopo dos amigos) recusam
+    await expect(db.query(`select compartilhamento_gerar('{lista_amigos}')`)).rejects.toThrow()
+    const { rows: [p] } = await db.query<Record<string, boolean>>(
+      `select has_function_privilege('anon', 'amigo_amigos(text)', 'execute') ver, has_function_privilege('anon', 'amigos_lista_configurar(boolean)', 'execute') ligar`
+    )
+    expect(p).toEqual({ ver: false, ligar: false })
+  })
+
+  it('sem sessão a função não devolve nada e não grava', async () => {
+    await como('', async () => {
+      expect(await deBeto()).toBeNull()
+      await expect(db.query(`select amigos_lista_configurar(true)`)).rejects.toThrow('nao_autenticado')
+    })
   })
 })

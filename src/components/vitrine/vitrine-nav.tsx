@@ -23,12 +23,12 @@ export function VitrineNav({
 }: {
   base: string
   escopo: SecaoCompartilhavel[]
-  extras?: { href: string; rotulo: string }[]
+  extras?: { href: string; rotulo: string; exata?: boolean }[]
 }) {
   const pathname = usePathname()
   const abas = [
     ...SECOES_DA_VITRINE.filter((s) => escopo.includes(s.requer)).map((s) => ({ href: `${base}${s.sufixo}`, rotulo: s.rotulo, exata: s.sufixo === '' })),
-    ...extras.map((e) => ({ ...e, exata: false })),
+    ...extras.map((e) => ({ ...e, exata: e.exata ?? false })),
   ]
   if (abas.length === 0) return null
 
