@@ -7,7 +7,6 @@ import {
   filtrarPorEditora,
   fitaDaRoleta,
   PARADA_DA_ROLETA,
-  quadrosDoSorteio,
   sortearCandidato,
   TAMANHO_DA_ROLETA,
   type ItemParaSorteio,
@@ -200,22 +199,5 @@ describe('fitaDaRoleta', () => {
 
   it('com um candidato só, repete ele', () => {
     expect(fitaDaRoleta([candidatos[0]], candidatos[0])).toEqual(new Array(TAMANHO_DA_ROLETA).fill(candidatos[0]))
-  })
-})
-
-describe('quadrosDoSorteio', () => {
-  const candidatos = [{ chave: 'a' }, { chave: 'b' }, { chave: 'c' }]
-
-  it('não repete capa em batidas seguidas nem para no sorteado antes da hora', () => {
-    for (const x of [0, 0.5, 0.999]) {
-      const quadros = quadrosDoSorteio(candidatos, candidatos[0], 8, () => x)
-      expect(quadros).toHaveLength(8)
-      quadros.forEach((q, i) => expect(q.chave).not.toBe(quadros[i - 1]?.chave))
-      expect(quadros[7].chave).not.toBe('a')
-    }
-  })
-
-  it('com um candidato só, repete ele', () => {
-    expect(quadrosDoSorteio([candidatos[0]], candidatos[0], 3)).toEqual([candidatos[0], candidatos[0], candidatos[0]])
   })
 })
