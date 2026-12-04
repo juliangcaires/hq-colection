@@ -3,7 +3,7 @@ import { AmigosDeAmigo } from '@/components/amigos/amigos-de-amigo'
 import { createClient } from '@/lib/supabase/server'
 import { FaixaFavoritos } from '@/components/favoritos/faixa-favoritos'
 import { PaginaColecao } from '@/components/vitrine/paginas'
-import { SECOES_DA_VITRINE } from '@/components/vitrine/vitrine-nav'
+import { SECOES_DA_VITRINE } from '@/lib/vitrine-secoes'
 import { lerLimite } from '@/lib/filtros-url'
 import { lerAmigo, lerAmigosDoAmigo, lerFavoritosDoAmigo } from './dados'
 
