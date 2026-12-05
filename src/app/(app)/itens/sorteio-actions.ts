@@ -5,9 +5,15 @@ import { executar } from '@/lib/executar'
 import { ErroDeNegocio } from '@/lib/resultado'
 import { lerTodasAsLinhas } from '@/lib/paginar'
 import { urlsDeCapas } from '@/lib/supabase/capas'
-import { candidatosDeLeitura, type ItemParaSorteio, type SugestaoDeLeitura } from '@/lib/sorteio-leitura'
+import { candidatosDeLeitura, editorasDasTags, type ItemParaSorteio, type SugestaoDeLeitura } from '@/lib/sorteio-leitura'
 
-type Linha = ItemParaSorteio & { titulo: string; capa_url: string | null; serie: { nome: string } | null }
+type RelacaoDeTag = { tags: { nome: string; tipo: string } | null }
+type Linha = ItemParaSorteio & {
+  titulo: string
+  capa_url: string | null
+  serie: { nome: string; serie_tags: RelacaoDeTag[] | null } | null
+  item_tags: RelacaoDeTag[] | null
+}
 
 /**
  * Tudo o que pode ser sorteado no "Não sei o que ler". Vai a lista inteira para a tela, que sorteia (e sorteia de novo)
@@ -24,7 +30,7 @@ async function listarSugestoesDeLeituraImpl(): Promise<SugestaoDeLeitura[]> {
     lerTodasAsLinhas<Linha>((de, ate) =>
       supabase
         .from('itens')
-        .select('id, serie_id, titulo, numero_volume, estado, variante_de, capa_url, created_at, serie:series(nome)')
+        .select('id, serie_id, titulo, numero_volume, estado, variante_de, capa_url, created_at, serie:series(nome, serie_tags(tags(nome, tipo))), item_tags(tags(nome, tipo))')
         .in('estado', ['comprado', 'lido'])
         .order('id')
         .range(de, ate)
@@ -45,6 +51,8 @@ async function listarSugestoesDeLeituraImpl(): Promise<SugestaoDeLeitura[]> {
     serieNome: item.serie?.nome ?? null,
     numeroVolume: item.numero_volume === null ? null : Number(item.numero_volume),
     capaUrl: capas.get(item.capa_url ?? '') || null,
+    // Tags efetivas, como no resto do app: as do item mais as da série.
+    editoras: editorasDasTags([...(item.item_tags ?? []), ...(item.serie?.serie_tags ?? [])].map((t) => t.tags)),
   }))
 }
 

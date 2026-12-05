@@ -215,3 +215,101 @@ body {
     box-shadow: 0 0 0 2px var(--melhor-da-serie), 0 0 14px 2px var(--melhor-da-serie-brilho);
   }
 }
+
+/* "Não sei o que ler": roleta, carta, "POW!", linhas de ação e confete. Com movimento reduzido nada disso anima
+   (a tela também pula a roleta e não cria o confete). */
+.roleta-janela {
+  mask-image: linear-gradient(to right, transparent, black 22%, black 78%, transparent);
+}
+.roleta-fita {
+  transform: translateX(var(--roleta-para));
+}
+.festa-linhas {
+  background: repeating-conic-gradient(rgb(255 210 63 / 0.3) 0deg 3deg, transparent 3deg 12deg);
+  mask-image: radial-gradient(closest-side, transparent 34%, black 52%, transparent 100%);
+}
+.festa-confete {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .roleta-fita {
+    animation: roleta-gira var(--roleta-duracao) cubic-bezier(0.12, 0.7, 0.13, 1) both;
+    will-change: transform;
+  }
+  .roleta-parou {
+    animation: roleta-parou 0.45s ease-out;
+  }
+  .festa-carta {
+    animation: festa-carta 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+  .festa-pow {
+    animation: festa-pow 0.55s 0.3s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  }
+  .festa-linhas {
+    animation: festa-linhas 0.8s 0.2s ease-out both;
+  }
+  .festa-balao {
+    animation: festa-pow 0.45s 0.55s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  }
+  .festa-confete {
+    animation-name: festa-confete;
+    animation-fill-mode: forwards;
+  }
+}
+@keyframes roleta-gira {
+  from {
+    transform: translateX(var(--roleta-de));
+  }
+  to {
+    transform: translateX(var(--roleta-para));
+  }
+}
+@keyframes roleta-parou {
+  40% {
+    transform: scale(1.1);
+  }
+}
+@keyframes festa-carta {
+  0% {
+    opacity: 0;
+    transform: perspective(700px) rotateY(-100deg) scale(0.6);
+  }
+  25% {
+    opacity: 1;
+  }
+  65% {
+    transform: perspective(700px) rotateY(14deg) scale(1.12);
+  }
+  100% {
+    transform: perspective(700px) rotateY(0deg) scale(1);
+  }
+}
+@keyframes festa-pow {
+  from {
+    opacity: 0;
+    scale: 0.2;
+    rotate: -30deg;
+  }
+}
+@keyframes festa-linhas {
+  from {
+    opacity: 0;
+    scale: 0.3;
+  }
+}
+@keyframes festa-confete {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0deg);
+    animation-timing-function: cubic-bezier(0.15, 0.8, 0.4, 1);
+  }
+  35% {
+    opacity: 1;
+    transform: translate(calc(var(--confete-lado) * 0.75), var(--confete-sobe)) rotate(calc(var(--confete-giro) * 0.45));
+    animation-timing-function: cubic-bezier(0.45, 0, 0.8, 0.6);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--confete-lado), calc(var(--confete-sobe) + 280px)) rotate(var(--confete-giro));
+  }
+}
