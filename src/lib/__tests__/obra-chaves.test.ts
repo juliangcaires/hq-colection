@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { chaveObra, chaveSerie } from '@/lib/texto'
-import { sugerirQuaseCasamentos, casouPorDe, mediaDosAmigos, rotuloCasouPor, rotuloObraDeAmigo } from '@/lib/notas-amigos'
+import { sugerirQuaseCasamentos, casouPorDe, juntarAmigosDasEdicoes, mediaDosAmigos, rotuloCasouPor, rotuloObraDeAmigo, type AvaliacaoDeAmigo } from '@/lib/notas-amigos'
 
 describe('chaveObra', () => {
   it('mesma história em editoras/títulos diferentes casa; editora não entra', () => {
@@ -65,5 +65,21 @@ describe('sugerirQuaseCasamentos', () => {
   it('ignora já vinculadas e obra sem número', () => {
     expect(sugerirQuaseCasamentos('batman absolute|1|hq', [o('absolute batman|1|hq')], ['absolute batman|1|hq'])).toEqual([])
     expect(sugerirQuaseCasamentos('sandman|t:especial|hq', [o('sandman|t:especial|hq')])).toEqual([])
+  })
+})
+
+describe('notas dos amigos em outras edições (0042)', () => {
+  const av = (apelido: string, itemId: string, nota: number | null = 4): AvaliacaoDeAmigo => ({
+    itemId, apelido, nome: null, avatarUrl: null, nota, critica: null, criticaSpoiler: false, lidoEm: null,
+    casouPor: 'nome', interagivel: true, curtidas: 0, curti: false, comentarios: 0,
+  })
+  it('uma linha por amigo: a do volume vence; amigo só de outra edição entra marcado como "outra edição sua"', () => {
+    const r = juntarAmigosDasEdicoes([av('ana', 'a1', 5)], [[av('ana', 'a2', 2), av('beto', 'b1')], [av('beto', 'b2'), av('caio', 'c1')]])
+    expect(r.map((a) => [a.apelido, a.itemId, a.casouPor])).toEqual([
+      ['ana', 'a1', 'nome'],
+      ['beto', 'b1', 'edicao'],
+      ['caio', 'c1', 'edicao'],
+    ])
+    expect(rotuloCasouPor('edicao')).toBe('outra edição sua')
   })
 })

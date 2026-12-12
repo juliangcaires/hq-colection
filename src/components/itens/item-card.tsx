@@ -54,8 +54,14 @@ export function ItemCard({ item, capaUrl, de, melhor = false }: { item: ItemDeLi
             <span className="hidden @min-[96px]:inline">A caminho</span>
           </span>
         )}
-        {item.variante_de && (
-          <span className="absolute bottom-1.5 left-1.5 rounded-[4px] bg-background/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase text-foreground">Variante</span>
+        {/* A marca (0041), não o vínculo: o volume normal ligado a uma capa variante não ganha o selo. */}
+        {item.capa_variante && (
+          <span
+            className="absolute bottom-1.5 left-1.5 rounded-[4px] bg-background/80 px-1.5 py-0.5 text-[10px] font-bold tracking-wide uppercase text-foreground"
+            title={item.capa_variante_nome ?? undefined}
+          >
+            Variante
+          </span>
         )}
       </div>
       <div className="flex flex-col text-[13px] leading-tight">

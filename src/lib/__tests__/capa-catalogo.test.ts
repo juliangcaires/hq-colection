@@ -64,22 +64,26 @@ describe('chavesDoItem', () => {
     const { fake } = supabaseFalso({ item: null })
     expect(await chavesDoItem(fake, 'i1')).toBeNull()
   })
-  it('variante é marcada como tal', async () => {
-    const { fake } = supabaseFalso({ item: { ...ITEM_BD, variante_de: 'principal-1' } })
+  it('capa variante é marcada como tal, com ou sem vínculo (0041)', async () => {
+    const { fake } = supabaseFalso({ item: { ...ITEM_BD, capa_variante: true } })
     expect(await chavesDoItem(fake, 'i1')).toMatchObject({ variante: true })
+  })
+  it('volume normal ligado a uma capa variante (variante_de sem a marca) não é variante', async () => {
+    const { fake } = supabaseFalso({ item: { ...ITEM_BD, capa_variante: false, variante_de: 'principal-1' } })
+    expect(await chavesDoItem(fake, 'i1')).not.toHaveProperty('variante')
   })
 })
 
 describe('variante e o catálogo de capas', () => {
-  it('variante sem ISBN não contribui ao catálogo (nada registrado, nada aplicado)', async () => {
+  it('capa variante sem ISBN não contribui ao catálogo (nada registrado, nada aplicado)', async () => {
     baixar.mockResolvedValue({ buffer: JPEG, mime: 'image/jpeg' })
-    const { fake, rpcs } = supabaseFalso({ item: { ...ITEM_BD, isbn: null, variante_de: 'principal-1' } })
+    const { fake, rpcs } = supabaseFalso({ item: { ...ITEM_BD, isbn: null, capa_variante: true } })
     expect(await aplicarCapaDeApi(fake, 'i1', 'https://books.google.com/x')).toBeNull()
     expect(rpcs.filter((r) => r.nome === 'capa_catalogo_registrar')).toEqual([])
   })
-  it('variante com ISBN próprio contribui normalmente', async () => {
+  it('capa variante com ISBN próprio contribui normalmente', async () => {
     baixar.mockResolvedValue({ buffer: JPEG, mime: 'image/jpeg' })
-    const { fake, rpcs } = supabaseFalso({ item: { ...ITEM_BD, variante_de: 'principal-1' } })
+    const { fake, rpcs } = supabaseFalso({ item: { ...ITEM_BD, capa_variante: true } })
     expect(await aplicarCapaDeApi(fake, 'i1', 'https://books.google.com/x')).toMatch(/^pub\//)
     expect(rpcs.filter((r) => r.nome === 'capa_catalogo_registrar')).toHaveLength(1)
   })

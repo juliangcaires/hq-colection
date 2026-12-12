@@ -19,8 +19,11 @@ export type AvaliacaoDeAmigo = {
   /** A crítica é spoiler: o leitor vê um cartão recolhido (0024). Só vem verdadeiro junto com a crítica. */
   criticaSpoiler: boolean
   lidoEm: string | null
-  /** 'isbn' = mesmo ISBN; 'nome' = mesmo nome e volume; 'manual' = vínculo feito por quem está vendo (0020). */
-  casouPor: 'isbn' | 'nome' | 'manual' | null
+  /**
+   * 'isbn' = mesmo ISBN; 'nome' = mesmo nome e volume; 'manual' = vínculo feito por quem está vendo (0020);
+   * 'edicao' = casou com outra edição da mesma obra na coleção de quem está vendo (0042).
+   */
+  casouPor: 'isbn' | 'nome' | 'manual' | 'edicao' | null
   interagivel: boolean
   curtidas: number
   curti: boolean
@@ -34,6 +37,7 @@ export function rotuloCasouPor(c: AvaliacaoDeAmigo['casouPor']): string | null {
   if (c === 'isbn') return 'mesmo ISBN'
   if (c === 'nome') return 'mesmo nome e volume'
   if (c === 'manual') return 'vínculo manual'
+  if (c === 'edicao') return 'outra edição sua'
   return null
 }
 
@@ -79,6 +83,41 @@ export async function carregarObraAmigos(supabase: Cliente, obraChave: string | 
     curti: r.curti === true,
     comentarios: Number(r.comentarios ?? 0),
   }))
+}
+
+/** Uma linha por amigo: a do volume em questão vem primeiro; amigos novos das outras edições entram depois. */
+export function juntarAmigosDasEdicoes(doVolume: AvaliacaoDeAmigo[], dasEdicoes: AvaliacaoDeAmigo[][]): AvaliacaoDeAmigo[] {
+  const chave = (a: AvaliacaoDeAmigo) => a.apelido ?? a.nome ?? a.itemId ?? ''
+  const vistos = new Set(doVolume.map(chave))
+  const resultado = [...doVolume]
+  for (const lista of dasEdicoes) {
+    for (const a of lista) {
+      const k = chave(a)
+      if (vistos.has(k)) continue
+      vistos.add(k)
+      resultado.push({ ...a, casouPor: 'edicao' })
+    }
+  }
+  return resultado
+}
+
+/**
+ * Notas dos amigos para o volume e para as outras edições da mesma obra que o usuário tem (0042). Falha numa edição
+ * só a deixa de fora.
+ */
+export async function carregarObraAmigosComEdicoes(
+  supabase: Cliente,
+  obraChave: string | null,
+  isbn: string | null,
+  edicoes: { obraChave: string | null; isbn: string | null }[]
+): Promise<AvaliacaoDeAmigo[]> {
+  const [doVolume, ...dasEdicoes] = await Promise.all([
+    carregarObraAmigos(supabase, obraChave, isbn),
+    ...edicoes
+      .filter((e) => (e.obraChave && e.obraChave !== obraChave) || (e.isbn && e.isbn !== isbn))
+      .map((e) => carregarObraAmigos(supabase, e.obraChave, e.isbn).catch(() => [] as AvaliacaoDeAmigo[])),
+  ])
+  return juntarAmigosDasEdicoes(doVolume, dasEdicoes)
 }
 
 export async function carregarSerieAmigos(supabase: Cliente, serieChave: string | null): Promise<AvaliacaoDeAmigo[]> {

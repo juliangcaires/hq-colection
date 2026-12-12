@@ -39,6 +39,8 @@ function item(extra: Partial<ItemAtual> = {}): ItemAtual {
     lido_em: null,
     pedido_em: null,
     previsao_chegada: null,
+    capa_variante: false,
+    capa_variante_nome: null,
     capa_url: null,
     serie_id: 'serie-1',
     serieNome: 'Batman',
@@ -215,6 +217,8 @@ describe('exportação', () => {
     lido_em: '2026-03-04',
     pedido_em: null,
     previsao_chegada: null,
+    capa_variante: true,
+    capa_variante_nome: 'Capa Jim Lee',
     critica: 'Clássico; "imperdível"\nsegunda linha',
     serieNome: 'Batman',
     tags: [
@@ -272,6 +276,8 @@ describe('exportação', () => {
   it('ida e volta: exportar e reimportar sem editar não muda nada', () => {
     const atual: ItemAtual = {
       ...exemplo,
+      capa_variante: true,
+      capa_variante_nome: 'Capa Jim Lee',
       capa_url: null,
       serie_id: 's',
       tags: exemplo.tags,
@@ -283,6 +289,37 @@ describe('exportação', () => {
     const row = Object.fromEntries(cab.map((c, i) => [c, dados[i]]))
     const r = planejarAtualizacao(row, atual)
     expect(r).toMatchObject({ ok: true, plano: { campos: {}, tagsNovas: [], mudancas: [], avisos: [] } })
+  })
+})
+
+describe('capa variante na planilha (0041)', () => {
+  it('exporta o nome da capa, "sim" sem nome e vazio quando não é variante', () => {
+    const base = { ...item(), serieNome: 'Batman', tags: [] }
+    const col = (i: ItemParaExportar) => linhaDeExportacao(i)[COLUNAS_PLANILHA.indexOf('capa_variante')]
+    expect(col({ ...base, capa_variante: true, capa_variante_nome: 'Capa Jim Lee' })).toBe('Capa Jim Lee')
+    expect(col({ ...base, capa_variante: true, capa_variante_nome: null })).toBe('sim')
+    expect(col(base)).toBe('')
+  })
+  it('linha nova: sim marca sem nome, texto vira o nome, não/vazio não marcam', () => {
+    const nova = (capa_variante: string) => validarLinhaNova({ titulo: 'X', capa_variante })
+    expect(nova('Sim')).toMatchObject({ ok: true, dados: { capaVariante: { nome: null } } })
+    expect(nova('Capa Jim Lee')).toMatchObject({ ok: true, dados: { capaVariante: { nome: 'Capa Jim Lee' } } })
+    expect(nova('não')).toMatchObject({ ok: true, dados: { capaVariante: null } })
+    expect(nova('')).toMatchObject({ ok: true, dados: { capaVariante: null } })
+  })
+  it('atualização: vazio não mexe, "não" desmarca e limpa o nome, "sim" mantém o nome, texto troca o nome', () => {
+    const marcado = item({ capa_variante: true, capa_variante_nome: 'Foil' })
+    const plano = (row: Record<string, string>, atual: ItemAtual) => {
+      const r = planejarAtualizacao(row, atual)
+      if (!r.ok) throw new Error(r.motivo)
+      return r.plano
+    }
+    expect(plano({ capa_variante: '' }, marcado).campos).toEqual({})
+    expect(plano({ capa_variante: 'sim' }, marcado).campos).toEqual({})
+    expect(plano({ capa_variante: 'nao' }, marcado).campos).toEqual({ capa_variante: false, capa_variante_nome: null })
+    expect(plano({ capa_variante: 'Capa Jim Lee' }, marcado).campos).toEqual({ capa_variante: true, capa_variante_nome: 'Capa Jim Lee' })
+    expect(plano({ capa_variante: 'x' }, item()).campos).toEqual({ capa_variante: true, capa_variante_nome: null })
+    expect(plano({ capa_variante: 'não' }, item()).campos).toEqual({})
   })
 })
 

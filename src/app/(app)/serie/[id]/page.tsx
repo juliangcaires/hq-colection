@@ -121,7 +121,7 @@ export default async function SeriePage({ params }: { params: Promise<{ id: stri
               {[
                 desejados - aCaminho > 0 ? `${desejados - aCaminho} na lista de desejos` : null,
                 aCaminho > 0 ? `${aCaminho} a caminho` : null,
-                variantes > 0 ? `${variantes} ${variantes === 1 ? 'variante' : 'variantes'} (contam na estante, não no progresso)` : null,
+                variantes > 0 ? `${variantes} ${variantes === 1 ? 'exemplar extra' : 'exemplares extras'} do mesmo volume (contam na estante, não no progresso)` : null,
               ]
                 .filter(Boolean)
                 .join(' · ')}

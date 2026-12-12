@@ -258,6 +258,8 @@ async function importarCsvImpl(rowsBrutas: unknown[], primeiraLinha: number): Pr
           // "A caminho" (0038): só gravado quando a planilha traz a data (vazio = como sempre foi).
           pedido_em: c.dados.pedidoEm,
           previsao_chegada: c.dados.previsaoChegada,
+          // Capa variante (0041): só com a coluna preenchida.
+          ...(c.dados.capaVariante && { capa_variante: true, capa_variante_nome: c.dados.capaVariante.nome }),
         })
         .select('id')
         .single()

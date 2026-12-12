@@ -70,6 +70,12 @@ export type Item = {
   lido_em: string | null
   /** Quando preenchido, este item é uma variante (outra capa/edição) do volume `variante_de`: compartilham lido, nota e crítica. */
   variante_de: string | null
+  /** A capa deste exemplar é variante (0041), com ou sem o volume normal na coleção. É o que mostra o selo "Variante". */
+  capa_variante: boolean
+  /** Qual capa variante é (ex.: "Capa Jim Lee"); só com `capa_variante`. */
+  capa_variante_nome: string | null
+  /** Mesma obra em outra edição (0042): itens com o mesmo valor. Só no principal do grupo de exemplares. */
+  obra_grupo: string | null
   /** Data do pedido (0038). Com `estado = 'desejo'`, o item está "a caminho": comprado, mas ainda não chegou. */
   pedido_em: string | null
   /** Previsão de chegada de um item a caminho (opcional). */

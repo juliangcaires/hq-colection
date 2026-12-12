@@ -38,6 +38,9 @@ type RawItemRow = {
   critica_spoiler: boolean
   melhor_da_serie: boolean
   variante_de: string | null
+  capa_variante: boolean
+  capa_variante_nome: string | null
+  obra_grupo: string | null
   pedido_em: string | null
   previsao_chegada: string | null
   compra_id: string | null
@@ -131,11 +134,11 @@ export async function listarItens(
 /** O que um card de item precisa — sem tags, observações, preço etc. (o payload da lista era 1,1 MB). */
 export type ItemDeLista = Pick<
   ItemComRelacoes,
-  'id' | 'titulo' | 'estado' | 'prioridade' | 'preco' | 'numero_volume' | 'capa_url' | 'serie' | 'variante_de' | 'pedido_em' | 'previsao_chegada' | 'loja' | 'compra_id'
+  'id' | 'titulo' | 'estado' | 'prioridade' | 'preco' | 'numero_volume' | 'capa_url' | 'serie' | 'variante_de' | 'capa_variante' | 'capa_variante_nome' | 'pedido_em' | 'previsao_chegada' | 'loja' | 'compra_id'
 >
 
 const CARD_SELECT =
-  'id, titulo, estado, prioridade, preco, numero_volume, capa_url, variante_de, pedido_em, previsao_chegada, loja, compra_id, serie:series(id, nome, tipo, tem_numeracao)'
+  'id, titulo, estado, prioridade, preco, numero_volume, capa_url, variante_de, capa_variante, capa_variante_nome, pedido_em, previsao_chegada, loja, compra_id, serie:series(id, nome, tipo, tem_numeracao)'
 
 /** Itens por chamada no `.in('id', …)` — URL do PostgREST tem limite de tamanho. */
 const IDS_POR_CONSULTA = 100
@@ -338,13 +341,15 @@ type LinhaCrua = {
   prioridade: number
   preco: number | null
   variante_de: string | null
+  capa_variante: boolean
+  capa_variante_nome: string | null
   serie_id: string | null
   serie: { id: string; nome: string; tipo: TipoObra; tem_numeracao: boolean; serie_tags: { tag_id: string }[] | null } | null
   item_tags: { tag_id: string }[] | null
 }
 
 const RANKING_SELECT =
-  'id, titulo, estado, prioridade, preco, numero_volume, capa_url, variante_de, nota, critica, critica_spoiler, melhor_da_serie, lido_em, updated_at, serie_id, serie:series(id, nome, tipo, tem_numeracao, serie_tags(tag_id)), item_tags(tag_id)'
+  'id, titulo, estado, prioridade, preco, numero_volume, capa_url, variante_de, capa_variante, capa_variante_nome, nota, critica, critica_spoiler, melhor_da_serie, lido_em, updated_at, serie_id, serie:series(id, nome, tipo, tem_numeracao, serie_tags(tag_id)), item_tags(tag_id)'
 
 export type ResultadoDoRanking = {
   /** A página pedida, já filtrada e ordenada. */
@@ -414,6 +419,8 @@ export async function listarRanking(
       numero_volume: c.numero_volume,
       capa_url: c.capa_url,
       variante_de: c.variante_de,
+      capa_variante: c.capa_variante === true,
+      capa_variante_nome: c.capa_variante_nome ?? null,
       serie: c.serie ? { id: c.serie.id, nome: c.serie.nome, tipo: c.serie.tipo, tem_numeracao: c.serie.tem_numeracao } : null,
       nota: l.nota,
       critica: l.critica,

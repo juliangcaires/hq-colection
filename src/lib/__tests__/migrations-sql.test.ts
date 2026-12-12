@@ -30,7 +30,7 @@ beforeAll(async () => {
     create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
     create role authenticated; create role anon;
   `)
-  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos']) {
+  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes']) {
     await db.exec(readFileSync(path.join(PASTA, `${f}.sql`), 'utf8'))
   }
   await db.exec(`
@@ -1207,6 +1207,211 @@ describe('capa variante (migration 0017)', () => {
     const { rows: [c] } = await db.query<{ estante: number; lidos: number }>(
       `select count(*)::int estante, count(*) filter (where estado = 'lido' and variante_de is null)::int lidos from itens where serie_id = $1`, [s.s])
     expect(c).toEqual({ estante: 3, lidos: 2 })
+  })
+})
+
+describe('capa variante avulsa e vínculo sem direção (migration 0041)', () => {
+  const dados = (extra: object) => JSON.stringify({ titulo: 'CV', tipo: 'hq', estado: 'comprado', prioridade: 0, ...extra })
+  const novo = async (extra: object = {}) =>
+    (await db.query<{ id: string }>(`select item_salvar(null, $1::jsonb, '{}') as id`, [dados(extra)])).rows[0].id
+  const ler = async (id: string) =>
+    (await db.query<{ estado: string; nota: string | null; variante_de: string | null; capa_variante: boolean; capa_variante_nome: string | null }>(
+      `select estado, nota, variante_de, capa_variante, capa_variante_nome from itens where id = $1`, [id])).rows[0]
+  const leituras = async (id: string) =>
+    (await db.query<{ n: number }>(`select count(*)::int n from leituras where item_id = $1`, [id])).rows[0].n
+  const plano = async (a: string, b: string) =>
+    (await db.query<{ principal: string; entrante: string | null; ja_vinculados: boolean; leituras: number; favorito: boolean; perde_historico: boolean }>(
+      `select * from item_vinculo_plano($1, $2)`, [a, b])).rows[0]
+  const vincular = async (a: string, b: string, descartar = false) =>
+    (await db.query<{ p: string }>(`select item_vincular_exemplar($1, $2, $3) p`, [a, b, descartar])).rows[0].p
+
+  it('só a variante: marca sem vínculo e conta como o volume (série completa e lida)', async () => {
+    const { rows: [s] } = await db.query<{ s: string }>(`select serie_salvar(null, '{"nome":"AvulsaSerie","tipo":"hq","tem_numeracao":true,"total_volumes":1}', '{}') s`)
+    const v = await novo({ serie_id: s.s, numero_volume: 1, estado: 'lido', lido_em: '2026-10-01', capa_variante: true, capa_variante_nome: '  Capa Jim Lee ' })
+    expect(await ler(v)).toMatchObject({ capa_variante: true, capa_variante_nome: 'Capa Jim Lee', variante_de: null })
+    const r = (await db.query(`select completa, lida from series_com_resumo('AvulsaSerie')`)).rows[0]
+    expect(r).toEqual({ completa: true, lida: true })
+    expect(await leituras(v)).toBe(1)
+  })
+
+  it('item_salvar: chave ausente mantém; tirar a marca limpa o nome; nome sem marca é recusado no banco', async () => {
+    const v = await novo({ capa_variante: true, capa_variante_nome: 'Foil' })
+    await db.query(`select item_salvar($1, $2::jsonb, '{}')`, [v, dados({})])
+    expect(await ler(v)).toMatchObject({ capa_variante: true, capa_variante_nome: 'Foil' })
+    await db.query(`select item_salvar($1, $2::jsonb, '{}')`, [v, dados({ capa_variante: false, capa_variante_nome: 'Foil' })])
+    expect(await ler(v)).toMatchObject({ capa_variante: false, capa_variante_nome: null })
+    const n = await novo({ capa_variante_nome: 'Sem marca' })
+    expect((await ler(n)).capa_variante_nome).toBeNull()
+    await expect(db.query(`update itens set capa_variante_nome = 'x' where id = $1`, [n])).rejects.toThrow('itens_capa_variante_nome_exige_marca')
+  })
+
+  it('comprei a variante (lida) e depois a normal: a variante continua principal, com leituras e nota', async () => {
+    const variante = await novo({ estado: 'lido', nota: 5, lido_em: '2026-09-10', capa_variante: true })
+    const normal = await novo({ estado: 'comprado' })
+    // Tanto faz de que lado se vincula.
+    expect(await plano(normal, variante)).toMatchObject({ principal: variante, entrante: normal, perde_historico: false })
+    expect(await vincular(variante, normal)).toBe(variante)
+    expect(await ler(normal)).toMatchObject({ estado: 'lido', variante_de: variante, capa_variante: false })
+    expect(Number((await ler(normal)).nota)).toBe(5)
+    expect(await ler(variante)).toMatchObject({ variante_de: null, capa_variante: true })
+    expect(await leituras(variante)).toBe(1)
+    // Vincular de novo (qualquer lado) não faz nada.
+    expect(await vincular(normal, variante)).toBe(variante)
+  })
+
+  it('os dois sem histórico: o mais antigo na coleção fica principal', async () => {
+    const antigo = await novo()
+    const recente = await novo()
+    await db.query(`update itens set created_at = now() - interval '1 day' where id = $1`, [antigo])
+    expect(await vincular(recente, antigo)).toBe(antigo)
+    expect((await ler(recente)).variante_de).toBe(antigo)
+  })
+
+  it('não-desejo vence desejo; lido vence comprado', async () => {
+    const desejo = await novo({ estado: 'desejo' })
+    const comprado = await novo()
+    await db.query(`update itens set created_at = now() - interval '1 day' where id = $1`, [desejo])
+    expect((await plano(desejo, comprado)).principal).toBe(comprado)
+    const lido = await novo({ estado: 'lido', nota: 3 })
+    const comprado2 = await novo()
+    await db.query(`update itens set created_at = now() - interval '1 day' where id = $1`, [comprado2])
+    expect((await plano(comprado2, lido)).principal).toBe(lido)
+  })
+
+  it('os dois lidos: recusa sem confirmação; com confirmação descarta as leituras de quem entra', async () => {
+    const a = await novo({ estado: 'lido', nota: 4, lido_em: '2026-01-01' })
+    const b = await novo({ estado: 'lido', nota: 2, lido_em: '2026-02-01' })
+    await db.query(`insert into leituras (item_id, user_id, lido_em) values ($1, $2, '2026-03-01')`, [a, U])
+    const p = await plano(a, b)
+    expect(p.perde_historico).toBe(true)
+    const entrante = p.entrante as string
+    await expect(vincular(a, b)).rejects.toThrow('vinculo_descarta_historico')
+    expect((await ler(entrante)).variante_de).toBeNull()
+    expect(await vincular(a, b, true)).toBe(p.principal)
+    expect(await leituras(entrante)).toBe(0)
+    expect(await leituras(p.principal)).toBeGreaterThan(0)
+    expect(Number((await ler(entrante)).nota)).toBe(Number((await ler(p.principal)).nota))
+  })
+
+  it('quem entra e está nos favoritos: pede confirmação', async () => {
+    const fav = await novo()
+    const lido = await novo({ estado: 'lido', nota: 4 })
+    await db.query(`select favoritos_salvar($1::jsonb)`, [JSON.stringify([{ tipo: 'item', id: fav }])])
+    expect(await plano(fav, lido)).toMatchObject({ principal: lido, entrante: fav, favorito: true, perde_historico: true })
+    await expect(vincular(fav, lido)).rejects.toThrow('vinculo_descarta_historico')
+    await vincular(fav, lido, true)
+    expect((await db.query(`select 1 from favoritos where item_id = $1`, [fav])).rows).toHaveLength(0)
+    await db.query(`select favoritos_salvar('[]'::jsonb)`)
+  })
+
+  it('grupo já formado: o item novo entra no grupo, mesmo apontando para um membro', async () => {
+    const principal = await novo({ estado: 'lido', nota: 4 })
+    const membro = await novo()
+    await vincular(principal, membro)
+    const terceira = await novo({ capa_variante: true })
+    expect(await vincular(terceira, membro)).toBe(principal)
+    expect((await ler(terceira)).variante_de).toBe(principal)
+    expect(await plano(membro, terceira)).toMatchObject({ ja_vinculados: true, principal })
+  })
+
+  it('recusa dois grupos, vínculo consigo e item de outro usuário', async () => {
+    const g1 = await novo()
+    await vincular(g1, await novo())
+    const g2 = await novo()
+    await vincular(g2, await novo())
+    await expect(vincular(g1, g2)).rejects.toThrow('vinculo_dois_grupos')
+    await expect(vincular(g1, g1)).rejects.toThrow('vinculo_consigo')
+    await expect(vincular(g1, '33333333-3333-3333-3333-333333333333')).rejects.toThrow('item_nao_encontrado')
+  })
+
+  it('desvincular (item_definir_variante da 0017) continua valendo e devolve a contagem', async () => {
+    const variante = await novo({ estado: 'lido', capa_variante: true })
+    const normal = await novo()
+    await vincular(normal, variante)
+    await db.query(`select item_definir_variante($1, null)`, [normal])
+    expect((await ler(normal)).variante_de).toBeNull()
+  })
+})
+
+describe('mesma obra em outras edições (migration 0042)', () => {
+  const dados = (extra: object) => JSON.stringify({ titulo: 'Ano Um', tipo: 'hq', estado: 'comprado', prioridade: 0, ...extra })
+  const novo = async (extra: object = {}) =>
+    (await db.query<{ id: string }>(`select item_salvar(null, $1::jsonb, '{}') as id`, [dados(extra)])).rows[0].id
+  const grupo = async (id: string) =>
+    (await db.query<{ g: string | null }>(`select obra_grupo g from itens where id = $1`, [id])).rows[0].g
+  const ligar = async (a: string, b: string) =>
+    (await db.query<{ g: string }>(`select item_definir_mesma_obra($1, $2) g`, [a, b])).rows[0].g
+
+  it('liga edições de séries diferentes sem mexer em estado, nota nem contagem da série', async () => {
+    const { rows: [s] } = await db.query<{ s: string }>(`select serie_salvar(null, '{"nome":"DC de Bolso 0042","tipo":"hq","tem_numeracao":true,"total_volumes":1}', '{}') s`)
+    const pt = await novo({ estado: 'lido', nota: 5, lido_em: '2026-01-01' })
+    const bolso = await novo({ serie_id: s.s, numero_volume: 1, estado: 'comprado' })
+    const g = await ligar(pt, bolso)
+    expect(await grupo(pt)).toBe(g)
+    expect(await grupo(bolso)).toBe(g)
+    const { rows } = await db.query<{ estado: string; nota: string | null }>(`select estado, nota from itens where id = $1`, [bolso])
+    expect(rows[0]).toEqual({ estado: 'comprado', nota: null })
+    const r = (await db.query(`select completa from series_com_resumo('DC de Bolso 0042')`)).rows[0]
+    expect(r).toEqual({ completa: true })
+  })
+
+  it('terceira edição entra no grupo; dois grupos se juntam; ligar de novo não muda nada', async () => {
+    const en = await novo(); const pt = await novo(); const abs = await novo(); const bolso = await novo()
+    const g1 = await ligar(en, pt)
+    expect(await ligar(abs, pt)).toBe(g1)
+    const g2 = await ligar(bolso, await novo())
+    expect(g2).not.toBe(g1)
+    const g = await ligar(bolso, en)
+    for (const id of [en, pt, abs, bolso]) expect(await grupo(id)).toBe(g)
+    expect(await ligar(pt, abs)).toBe(g)
+  })
+
+  it('capa variante fala pelo principal; o mesmo volume não é outra edição', async () => {
+    const principal = await novo()
+    const variante = await novo({ capa_variante: true })
+    await db.query(`select item_vincular_exemplar($1, $2)`, [principal, variante])
+    const outra = await novo()
+    const g = await ligar(variante, outra)
+    expect(await grupo(principal)).toBe(g)
+    expect(await grupo(variante)).toBeNull()
+    await expect(ligar(principal, variante)).rejects.toThrow('mesma_obra_mesmo_volume')
+  })
+
+  it('sair do grupo: com 3 sai só um; com 2 o grupo some; apagar uma de 2 também desfaz', async () => {
+    const a = await novo(); const b = await novo(); const c = await novo()
+    const g = await ligar(a, b); await ligar(c, a)
+    await db.query(`select item_sair_da_obra($1)`, [c])
+    expect(await grupo(c)).toBeNull()
+    expect(await grupo(a)).toBe(g)
+    await db.query(`select item_sair_da_obra($1)`, [b])
+    expect(await grupo(a)).toBeNull()
+    const d = await novo(); const e = await novo()
+    await ligar(d, e)
+    await db.query(`delete from itens where id = $1`, [d])
+    expect(await grupo(e)).toBeNull()
+  })
+
+  it('item de outro usuário não é encontrado', async () => {
+    await expect(ligar(await novo(), '33333333-3333-3333-3333-333333333333')).rejects.toThrow('item_nao_encontrado')
+  })
+
+  it('edição com grupo que vira exemplar de outro volume: o grupo passa para o principal', async () => {
+    const en = await novo(); const pt = await novo()
+    const g = await ligar(en, pt)
+    const lido = await novo({ estado: 'lido', nota: 4 })
+    // `lido` fica principal (tem leitura); `pt` entra como exemplar dele.
+    await db.query(`select item_vincular_exemplar($1, $2)`, [pt, lido])
+    expect(await grupo(pt)).toBeNull()
+    expect(await grupo(lido)).toBe(g)
+    expect(await grupo(en)).toBe(g)
+  })
+
+  it('a única outra edição vira exemplar do principal: o grupo some', async () => {
+    const a = await novo({ estado: 'lido', nota: 4 }); const b = await novo()
+    await ligar(a, b)
+    await db.query(`select item_vincular_exemplar($1, $2)`, [b, a])
+    expect(await grupo(a)).toBeNull()
+    expect(await grupo(b)).toBeNull()
   })
 })
 

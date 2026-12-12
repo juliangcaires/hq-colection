@@ -6,13 +6,14 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { buscarPrincipaisDeVariante, type CandidatoVariante } from '@/app/(app)/itens/actions'
 
-export function rotuloDoCandidato(c: Pick<CandidatoVariante, 'titulo' | 'numero_volume' | 'serie_nome'>) {
+export function rotuloDoCandidato(c: Pick<CandidatoVariante, 'titulo' | 'numero_volume' | 'serie_nome' | 'capa_variante'>) {
   const numero = c.numero_volume !== null ? ` #${c.numero_volume}` : ''
-  return c.serie_nome && !c.titulo.toLowerCase().includes(c.serie_nome.toLowerCase()) ? `${c.titulo}${numero} · ${c.serie_nome}` : `${c.titulo}${numero}`
+  const base = c.serie_nome && !c.titulo.toLowerCase().includes(c.serie_nome.toLowerCase()) ? `${c.titulo}${numero} · ${c.serie_nome}` : `${c.titulo}${numero}`
+  return c.capa_variante ? `${base} (capa variante)` : base
 }
 
 /**
- * "É variante de...": busca o volume normal entre os da própria coleção (pelo título).
+ * "Mesmo volume que...": busca o outro exemplar entre os da própria coleção (pelo título).
  * Controlado: o pai guarda o escolhido; aqui só se busca e se escolhe.
  */
 export function VariantePicker({
@@ -21,14 +22,21 @@ export function VariantePicker({
   excluirId,
   sugestoes = [],
   disabled,
+  placeholder = 'Buscar o outro exemplar pelo título',
+  ariaLabel = 'Buscar o outro exemplar',
+  excluirIds = [],
 }: {
   valor: CandidatoVariante | null
   onChange: (c: CandidatoVariante | null) => void
-  /** O próprio item (na página do volume) não pode ser o volume normal dele mesmo. */
+  /** O próprio item (na página do volume) não pode ser ligado a si mesmo. */
   excluirId?: string | null
   /** Candidatos prontos (ex.: mesmo número na mesma série) mostrados antes de digitar. */
   sugestoes?: CandidatoVariante[]
   disabled?: boolean
+  placeholder?: string
+  ariaLabel?: string
+  /** Ids que não devem aparecer na lista (ex.: edições já ligadas). */
+  excluirIds?: string[]
 }) {
   const [termo, setTermo] = useState('')
   const [resultados, setResultados] = useState<CandidatoVariante[]>([])
@@ -68,16 +76,16 @@ export function VariantePicker({
   }
 
   const digitando = termo.trim().length >= 2
-  const lista = digitando ? resultados : sugestoes
+  const lista = (digitando ? resultados : sugestoes).filter((c) => !excluirIds.includes(c.id))
   return (
     <div className="flex flex-col gap-2">
       <Input
         className="h-11 rounded-[10px] bg-surface-2"
-        placeholder="Buscar o volume normal pelo título"
+        placeholder={placeholder}
         value={termo}
         onChange={(e) => setTermo(e.target.value)}
         disabled={disabled}
-        aria-label="Buscar o volume normal"
+        aria-label={ariaLabel}
       />
       {erro && <p className="text-xs text-danger-text">{erro}</p>}
       {buscando && <p className="text-xs text-muted-foreground">Buscando…</p>}
