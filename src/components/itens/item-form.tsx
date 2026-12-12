@@ -90,6 +90,8 @@ export function ItemForm({
   const [lidoEm, setLidoEm] = useState(item?.lido_em ?? '')
   const [criticaPrivada, setCriticaPrivada] = useState(item?.critica_privada ?? false)
   const [criticaSpoiler, setCriticaSpoiler] = useState(item?.critica_spoiler ?? false)
+  const [capaVariante, setCapaVariante] = useState(item?.capa_variante ?? false)
+  const [capaVarianteNome, setCapaVarianteNome] = useState(item?.capa_variante_nome ?? '')
   // "A caminho" (0038): desejo já comprado que ainda não chegou. Só existe com estado desejo; fora dele o pedido gravado
   // fica como histórico e o formulário não mexe nele.
   const [aCaminho, setACaminho] = useState(estaACaminho(item))
@@ -125,7 +127,7 @@ export function ItemForm({
   const idsTags = (m: Record<TipoTag, TagLite[]>) => Object.values(m).flatMap((ts) => ts.map((t) => t.id).sort())
   const valoresAtuais = JSON.stringify([
     titulo, serieId, numeroVolume, tipo, isbn, estado, prioridade, preco, loja, dataAquisicao, nota, critica, lidoEm, criticaPrivada, criticaSpoiler,
-    aCaminho, pedidoEm, previsaoChegada,
+    capaVariante, capaVarianteNome, aCaminho, pedidoEm, previsaoChegada,
     idsTags(tagsPorTipo),
   ])
   const [valoresIniciais] = useState(valoresAtuais)
@@ -147,6 +149,8 @@ export function ItemForm({
     setLidoEm(item.lido_em ?? '')
     setCriticaPrivada(item.critica_privada ?? false)
     setCriticaSpoiler(item.critica_spoiler ?? false)
+    setCapaVariante(item.capa_variante ?? false)
+    setCapaVarianteNome(item.capa_variante_nome ?? '')
     setACaminho(estaACaminho(item))
     setPedidoEm(item.pedido_em ?? '')
     setPrevisaoChegada(item.previsao_chegada ?? '')
@@ -189,6 +193,8 @@ export function ItemForm({
           lido_em: estado === 'lido' ? lidoEm || null : null,
           critica_privada: criticaPrivada,
           critica_spoiler: criticaSpoiler,
+          capa_variante: capaVariante,
+          capa_variante_nome: capaVariante ? capaVarianteNome.trim() || null : null,
           // Desejo: com a marcação, grava pedido (padrão hoje) e previsão; sem ela, limpa. Comprado/lido: não manda
           // (o pedido de um item que já chegou fica como histórico).
           ...(estado === 'desejo' && {
@@ -410,6 +416,25 @@ export function ItemForm({
       <Input className={campoClasse} id="isbn" value={isbn} onChange={(e) => setIsbn(e.target.value)} />
     </Campo>
   )
+  // Capa variante (0041): vale com ou sem o volume normal na coleção; ligar exemplares fica em "Mesmo volume que…".
+  const campoCapaVariante = (
+    <div className="flex flex-col gap-2 [grid-column:1/-1]">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+        <Checkbox checked={capaVariante} onCheckedChange={(v) => setCapaVariante(v === true)} />
+        Capa variante
+      </label>
+      {capaVariante && (
+        <Input
+          className={campoClasse}
+          aria-label="Qual capa variante"
+          placeholder="Qual capa? (opcional, ex.: Capa Jim Lee)"
+          maxLength={80}
+          value={capaVarianteNome}
+          onChange={(e) => setCapaVarianteNome(e.target.value)}
+        />
+      )}
+    </div>
+  )
   const campoPreco = (rotulo: string) => (
     <Campo rotulo={rotulo} id="preco">
       <Input className={campoClasse} id="preco" type="number" step="0.01" placeholder="0,00" value={preco} onChange={(e) => setPreco(e.target.value)} />
@@ -430,6 +455,7 @@ export function ItemForm({
           {campoNumero}
           {campoTipo}
           {campoIsbn}
+          {campoCapaVariante}
         </div>
       ) : (
         <>
@@ -442,6 +468,7 @@ export function ItemForm({
             {campoTipo}
             {campoIsbn}
           </div>
+          {campoCapaVariante}
         </>
       )}
     </CardSecao>

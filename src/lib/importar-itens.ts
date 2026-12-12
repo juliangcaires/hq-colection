@@ -38,6 +38,8 @@ type LinhaBanco = {
   lido_em: string | null
   pedido_em: string | null
   previsao_chegada: string | null
+  capa_variante: boolean | null
+  capa_variante_nome: string | null
   capa_url: string | null
   serie_id: string | null
   serie: { nome: string; serie_tags: { tags: Pick<Tag, 'nome' | 'tipo'> | null }[] | null } | null
@@ -45,7 +47,7 @@ type LinhaBanco = {
 }
 
 const SELECT_ITEM =
-  'id, titulo, numero_volume, tipo, isbn, estado, nota, critica, lido_em, pedido_em, previsao_chegada, capa_url, serie_id, serie:series(nome, serie_tags(tags(nome, tipo))), item_tags(tags(nome, tipo))'
+  'id, titulo, numero_volume, tipo, isbn, estado, nota, critica, lido_em, pedido_em, previsao_chegada, capa_variante, capa_variante_nome, capa_url, serie_id, serie:series(nome, serie_tags(tags(nome, tipo))), item_tags(tags(nome, tipo))'
 
 export function paraItemAtual(l: LinhaBanco): ItemAtual {
   const vistas = new Set<string>()
@@ -70,6 +72,8 @@ export function paraItemAtual(l: LinhaBanco): ItemAtual {
     lido_em: l.lido_em,
     pedido_em: l.pedido_em ?? null,
     previsao_chegada: l.previsao_chegada ?? null,
+    capa_variante: l.capa_variante === true,
+    capa_variante_nome: l.capa_variante_nome ?? null,
     capa_url: l.capa_url,
     serie_id: l.serie_id,
     serieNome: l.serie?.nome ?? null,

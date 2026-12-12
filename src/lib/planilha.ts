@@ -40,6 +40,8 @@ export const COLUNAS_PLANILHA = [
   // "A caminho" (0038): pedido feito, ainda não chegou (o item continua "desejo"). Planilha sem estas colunas vale igual.
   'pedido_em',
   'previsao_chegada',
+  // Capa variante (0041): "sim" marca; outro texto marca e vira o nome da capa; "não" desmarca; vazio não mexe.
+  'capa_variante',
   'tags_extra',
   'critica',
 ] as const
@@ -144,9 +146,25 @@ export const linhaPlanilhaSchema = z.object({
   lido_em: texto(30),
   pedido_em: texto(30),
   previsao_chegada: texto(30),
+  capa_variante: texto(80),
   tags_extra: texto(500),
   critica: texto(2000),
 })
+
+/** Célula da coluna `capa_variante`: vazio = não mexe; sim/x = marca sem nome; não = desmarca; outro texto = nome. */
+export type CapaVariantePlanilha = { marcada: false } | { marcada: true; nome: string | null }
+
+const SIM = new Set(['sim', 's', 'x', 'true', 'yes', 'y', '1', 'variante'])
+const NAO = new Set(['nao', 'n', 'false', 'no', '0'])
+
+export function lerCapaVariante(bruto: string | undefined | null): CapaVariantePlanilha | null {
+  const t = limparCelula(bruto)
+  if (!t) return null
+  const chave = normalizarChave(t)
+  if (SIM.has(chave)) return { marcada: true, nome: null }
+  if (NAO.has(chave)) return { marcada: false }
+  return { marcada: true, nome: t.slice(0, 80) }
+}
 
 // ---------------------------------------------------------------------------------------------
 // Linha nova (sem item correspondente)
@@ -163,6 +181,8 @@ export type DadosNovos = {
   /** "A caminho" (0038). */
   pedidoEm: string | null
   previsaoChegada: string | null
+  /** Capa variante (0041); null = não marcada. */
+  capaVariante: { nome: string | null } | null
 }
 
 /** Lê uma coluna de data opcional da planilha: vazio = null; inválida = motivo da recusa. */
@@ -171,6 +191,11 @@ function lerDataOpcional(row: LinhaPlanilha, coluna: 'lido_em' | 'pedido_em' | '
   if (!bruto) return { ok: true, valor: null }
   const valor = normalizarDataPlanilha(bruto)
   return valor ? { ok: true, valor } : { ok: false, motivo: `${coluna} "${bruto}" não é uma data (use AAAA-MM-DD ou DD/MM/AAAA)` }
+}
+
+function capaVarianteNova(bruto: string | undefined): { nome: string | null } | null {
+  const c = lerCapaVariante(bruto)
+  return c?.marcada ? { nome: c.nome } : null
 }
 
 /** Valida e normaliza uma linha que vai virar item novo. Vazio vira o padrão histórico (hq, comprado). */
@@ -214,7 +239,18 @@ export function validarLinhaNova(row: LinhaPlanilha): { ok: true; dados: DadosNo
 
   return {
     ok: true,
-    dados: { titulo, tipo, estado, numeroVolume: numero.valor, isbn, nota, lidoEm, pedidoEm: pedido.valor, previsaoChegada: previsao.valor },
+    dados: {
+      titulo,
+      tipo,
+      estado,
+      numeroVolume: numero.valor,
+      isbn,
+      nota,
+      lidoEm,
+      pedidoEm: pedido.valor,
+      previsaoChegada: previsao.valor,
+      capaVariante: capaVarianteNova(row.capa_variante),
+    },
   }
 }
 
@@ -235,6 +271,8 @@ export type ItemAtual = {
   lido_em: string | null
   pedido_em: string | null
   previsao_chegada: string | null
+  capa_variante: boolean
+  capa_variante_nome: string | null
   capa_url: string | null
   serie_id: string | null
   serieNome: string | null
@@ -296,6 +334,8 @@ export type CamposAtualizaveis = Partial<{
   lido_em: string
   pedido_em: string
   previsao_chegada: string
+  capa_variante: boolean
+  capa_variante_nome: string | null
   critica: string
 }>
 
@@ -406,6 +446,24 @@ export function planejarAtualizacao(
     }
   }
 
+  // Capa variante (0041): vazio não mexe; "não" desmarca (e limpa o nome); "sim" marca mantendo o nome; texto = nome.
+  const capa = lerCapaVariante(row.capa_variante)
+  if (capa) {
+    const antes = atual.capa_variante ? atual.capa_variante_nome ?? 'sim' : VAZIO
+    if (!capa.marcada && atual.capa_variante) {
+      campos.capa_variante = false
+      campos.capa_variante_nome = null
+      mudancas.push({ campo: 'capa_variante', antes, depois: VAZIO })
+    } else if (capa.marcada) {
+      const nome = capa.nome ?? (atual.capa_variante ? atual.capa_variante_nome : null)
+      if (!atual.capa_variante || nome !== atual.capa_variante_nome) {
+        campos.capa_variante = true
+        campos.capa_variante_nome = nome
+        mudancas.push({ campo: 'capa_variante', antes, depois: nome ?? 'sim' })
+      }
+    }
+  }
+
   const critica = limparCelula(row.critica)
   if (critica && critica !== (atual.critica ?? '').trim()) {
     campos.critica = critica
@@ -471,6 +529,8 @@ export type ItemParaExportar = {
   lido_em: string | null
   pedido_em: string | null
   previsao_chegada: string | null
+  capa_variante?: boolean
+  capa_variante_nome?: string | null
   critica: string | null
   serieNome: string | null
   tags: { nome: string; tipo: TipoTag }[]
@@ -501,6 +561,7 @@ export function linhaDeExportacao(item: ItemParaExportar): string[] {
     lido_em: item.lido_em ?? '',
     pedido_em: item.pedido_em ?? '',
     previsao_chegada: item.previsao_chegada ?? '',
+    capa_variante: item.capa_variante ? item.capa_variante_nome || 'sim' : '',
     tags_extra: nomesDasTags(item.tags, 'outro'),
     critica: item.critica ?? '',
   }

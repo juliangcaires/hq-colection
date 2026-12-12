@@ -94,6 +94,9 @@ export function QuickAddForm({ onDone, isbnInicial = '' }: { onDone: () => void;
   const [isbn, setIsbn] = useState(isbnInicial)
   const [prioridade, setPrioridade] = useState('0')
   const [estado, setEstado] = useState<EstadoItem>('desejo')
+  const [capaVariante, setCapaVariante] = useState(false)
+  const [capaVarianteNome, setCapaVarianteNome] = useState('')
+  // "Mesmo volume que…": o item novo entra no grupo de um exemplar que já está na coleção (quem já estava continua principal).
   const [ehVariante, setEhVariante] = useState(false)
   const [principal, setPrincipal] = useState<CandidatoVariante | null>(null)
   const [tipoSelecionado, setTipoSelecionado] = useState<TipoObra>('hq')
@@ -249,7 +252,7 @@ export function QuickAddForm({ onDone, isbnInicial = '' }: { onDone: () => void;
     }
 
     if (ehVariante && !principal) {
-      toast.error('Escolha o volume normal ou desmarque "É variante"')
+      toast.error('Escolha o outro exemplar ou desmarque "Mesmo volume que um que já tenho"')
       return
     }
 
@@ -269,6 +272,7 @@ export function QuickAddForm({ onDone, isbnInicial = '' }: { onDone: () => void;
           prioridade: Number(prioridade) || 0,
           tagIds: tagsExtras.map((t) => t.id),
           ...(ehVariante && principal && { variante_de: principal.id }),
+          ...(capaVariante && { capa_variante: true, capa_variante_nome: capaVarianteNome.trim() || null }),
         }))
         serieNovaId = null // o item existe: a série deixou de ser órfã
 
@@ -518,19 +522,43 @@ export function QuickAddForm({ onDone, isbnInicial = '' }: { onDone: () => void;
           <div className="flex flex-col gap-2">
             <label className="flex min-h-11 items-center gap-2 text-sm">
               <Checkbox
+                checked={capaVariante}
+                onCheckedChange={(v) => {
+                  setCapaVariante(v === true)
+                  if (v !== true) setCapaVarianteNome('')
+                }}
+              />
+              <span>Capa variante</span>
+            </label>
+            {capaVariante && (
+              <Input
+                className="h-11 rounded-[10px] bg-surface-2"
+                aria-label="Qual capa variante"
+                placeholder="Qual capa? (opcional, ex.: Capa Jim Lee)"
+                maxLength={80}
+                value={capaVarianteNome}
+                onChange={(e) => setCapaVarianteNome(e.target.value)}
+                disabled={isPending}
+              />
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <label className="flex min-h-11 items-center gap-2 text-sm">
+              <Checkbox
                 checked={ehVariante}
                 onCheckedChange={(v) => {
                   setEhVariante(v === true)
                   if (v !== true) setPrincipal(null)
                 }}
               />
-              <span>É variante (outra capa) de um volume que já tenho</span>
+              <span>Mesmo volume que um exemplar que já tenho</span>
             </label>
             {ehVariante && (
               <>
                 <VariantePicker valor={principal} onChange={setPrincipal} disabled={isPending} />
                 <p className="text-xs text-muted-foreground">
-                  Normal e variante compartilham lido, nota, crítica e data de leitura. Conta 2 na estante e 1 em lidos.
+                  Os exemplares compartilham lido, nota, crítica e data de leitura. Contam 2 na estante e 1 em lidos.
                 </p>
               </>
             )}

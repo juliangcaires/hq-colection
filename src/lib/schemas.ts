@@ -58,8 +58,12 @@ export const itemInputSchema = z.object({
   critica_privada: z.boolean().optional(),
   /** Crítica com spoiler: os outros veem um cartão recolhido (0024). */
   critica_spoiler: z.boolean().optional(),
-  /** Volume normal de que este item é variante; ausente = não mexe, null = desvincula. */
+  /** Principal do grupo de exemplares do mesmo volume (no cadastro: o item novo entra no grupo dele); ausente = não mexe, null = desvincula. */
   variante_de: z.string().uuid().optional().nullable(),
+  /** A capa deste exemplar é variante (0041), com ou sem o volume normal. Ausente = não mexe. */
+  capa_variante: z.boolean().optional(),
+  /** Qual capa variante é (ex.: "Capa Jim Lee"). Ausente = não mexe; só vale com `capa_variante`. */
+  capa_variante_nome: z.string().trim().max(80).optional().nullable(),
   /** "A caminho" (0038): data do pedido de um desejo já comprado. Ausente = não mexe; null = tira a marcação. */
   pedido_em: dataIsoSchema.optional().nullable(),
   /** Previsão de chegada do item a caminho. Ausente = não mexe; null = sem previsão. */

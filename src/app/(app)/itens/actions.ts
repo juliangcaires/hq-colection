@@ -69,6 +69,8 @@ function dadosDoItem(p: ItemInput) {
     critica_spoiler: p.critica_spoiler,
     // Chave só quando informada: no banco, ausente mantém o vínculo atual (formulários que não conhecem variante).
     ...(p.variante_de !== undefined && { variante_de: p.variante_de || null }),
+    // Capa variante (0041): idem; o nome só acompanha a marca.
+    ...(p.capa_variante !== undefined && { capa_variante: p.capa_variante, capa_variante_nome: p.capa_variante ? p.capa_variante_nome || null : null }),
     // "A caminho" (0038): idem: ausente mantém o que está gravado (quick add, ISBN e o app antigo não conhecem os campos).
     ...(p.pedido_em !== undefined && { pedido_em: p.pedido_em || null }),
     ...(p.previsao_chegada !== undefined && { previsao_chegada: p.previsao_chegada || null }),
@@ -881,7 +883,8 @@ export async function denunciarCapa(capaId: string) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Capa variante (migration 0017): vincular a um volume normal, desvincular e buscar o volume normal.
+// Capa variante (0017 + 0041): exemplares do mesmo volume. Vincular sem escolher direção (o banco decide quem
+// fica principal), desvincular e buscar o outro exemplar.
 // ---------------------------------------------------------------------------------------------
 
 export type CandidatoVariante = {
@@ -890,9 +893,11 @@ export type CandidatoVariante = {
   numero_volume: number | null
   serie_nome: string | null
   capa_url: string | null
+  /** Capa variante (0041): só para o rótulo. */
+  capa_variante?: boolean
 }
 
-/** Volumes normais (não-variantes) da coleção cujo título casa com o termo — para o "é variante de...". */
+/** Principais de grupo (ou itens soltos) da coleção cujo título casa com o termo — para o "mesmo volume que...". */
 async function buscarPrincipaisDeVarianteImpl(termo: string, excluirId?: string | null) {
   const limpo = z.string().trim().max(100).parse(termo)
   const excluir = excluirId ? z.string().uuid().parse(excluirId) : null
@@ -900,7 +905,7 @@ async function buscarPrincipaisDeVarianteImpl(termo: string, excluirId?: string 
   const supabase = await createClient()
   let q = supabase
     .from('itens')
-    .select('id, titulo, numero_volume, capa_url, serie:series(nome)')
+    .select('id, titulo, numero_volume, capa_url, capa_variante, serie:series(nome)')
     .is('variante_de', null)
     .ilike('titulo', `%${escaparLike(limpo)}%`)
     .order('titulo')
@@ -914,6 +919,7 @@ async function buscarPrincipaisDeVarianteImpl(termo: string, excluirId?: string 
     titulo: string
     numero_volume: number | null
     capa_url: string | null
+    capa_variante: boolean | null
     serie: { nome: string } | { nome: string }[] | null
   }[]
   const capas = urlsDeCapas(linhas.map((l) => l.capa_url))
@@ -924,6 +930,7 @@ async function buscarPrincipaisDeVarianteImpl(termo: string, excluirId?: string 
       numero_volume: l.numero_volume === null ? null : Number(l.numero_volume),
       serie_nome: (Array.isArray(l.serie) ? l.serie[0]?.nome : l.serie?.nome) ?? null,
       capa_url: capas.get(l.capa_url ?? '') ?? null,
+      capa_variante: l.capa_variante === true,
     })
   )
 }
@@ -947,6 +954,94 @@ async function definirVarianteImpl(itemId: string, principalId: string | null) {
 
 export async function definirVariante(itemId: string, principalId: string | null) {
   return executar(() => definirVarianteImpl(itemId, principalId))
+}
+
+/** O que acontece ao ligar dois exemplares (0041): quem fica principal e o que quem entra no grupo perde. */
+export type PlanoDoVinculo = {
+  principalId: string
+  /** Null quando os dois já estão no mesmo grupo. */
+  entranteId: string | null
+  leituras: number
+  favorito: boolean
+  perdeHistorico: boolean
+}
+
+async function planoDoVinculoImpl(itemId: string, outroId: string): Promise<PlanoDoVinculo> {
+  const item = z.string().uuid().parse(itemId)
+  const outro = z.string().uuid().parse(outroId)
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('item_vinculo_plano', { p_item: item, p_outro: outro })
+  if (error) lancarErroRpc(error)
+  const linha = (Array.isArray(data) ? data[0] : data) as {
+    principal: string
+    entrante: string | null
+    leituras: number
+    favorito: boolean
+    perde_historico: boolean
+  }
+  return {
+    principalId: linha.principal,
+    entranteId: linha.entrante,
+    leituras: Number(linha.leituras ?? 0),
+    favorito: linha.favorito === true,
+    perdeHistorico: linha.perde_historico === true,
+  }
+}
+
+export async function planoDoVinculo(itemId: string, outroId: string) {
+  return executar(() => planoDoVinculoImpl(itemId, outroId))
+}
+
+/**
+ * Liga dois exemplares do mesmo volume. Quem já estava na coleção continua principal; quem chega entra no grupo.
+ * `descartar` confirma a perda das leituras/favorito de quem entra (o banco recusa sem ela).
+ */
+async function vincularExemplarImpl(itemId: string, outroId: string, descartar: boolean) {
+  const item = z.string().uuid().parse(itemId)
+  const outro = z.string().uuid().parse(outroId)
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('item_vincular_exemplar', { p_item: item, p_outro: outro, p_descartar: descartar === true })
+  if (error) lancarErroRpc(error)
+  revalidateListagens(item)
+  revalidatePath(`/item/${outro}`)
+  revalidatePath('/ranking')
+  revalidatePath('/series')
+  revalidatePath('/feed')
+  return data as string
+}
+
+export async function vincularExemplar(itemId: string, outroId: string, descartar = false) {
+  return executar(() => vincularExemplarImpl(itemId, outroId, descartar))
+}
+
+// ---------------------------------------------------------------------------------------------
+// Mesma obra em outras edições (0042): idioma, formato. Cada edição segue um volume completo; só fica ligada.
+// ---------------------------------------------------------------------------------------------
+
+async function definirMesmaObraImpl(itemId: string, outroId: string) {
+  const item = z.string().uuid().parse(itemId)
+  const outro = z.string().uuid().parse(outroId)
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('item_definir_mesma_obra', { p_item: item, p_outro: outro })
+  if (error) lancarErroRpc(error)
+  revalidatePath(`/item/${item}`)
+  revalidatePath(`/item/${outro}`)
+}
+
+export async function definirMesmaObra(itemId: string, outroId: string) {
+  return executar(() => definirMesmaObraImpl(itemId, outroId))
+}
+
+async function sairDaObraImpl(itemId: string) {
+  const item = z.string().uuid().parse(itemId)
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('item_sair_da_obra', { p_item: item })
+  if (error) lancarErroRpc(error)
+  revalidatePath(`/item/${item}`)
+}
+
+export async function sairDaObra(itemId: string) {
+  return executar(() => sairDaObraImpl(itemId))
 }
 
 /** Marca (ou desmarca) o volume como o melhor da série. Trocar de volume desmarca o anterior no banco (0030). */
