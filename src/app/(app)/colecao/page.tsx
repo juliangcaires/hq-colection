@@ -18,6 +18,7 @@ type SearchParams = {
   serie?: string
   agrupar?: string
   capa?: string
+  isbn?: string
   editora?: string
   personagem?: string
   arco?: string
@@ -37,11 +38,24 @@ export default async function ColecaoPage({
 
   const limite = lerLimite(params.limite)
 
-  const [{ itens, total }, { data: seriesData }, { data: tagsData }] = await Promise.all([
-    listarItensPagina(supabase, lerFiltrosDaUrl(params), undefined, limite),
+  const filtros = lerFiltrosDaUrl(params)
+  const [{ itens, total }, { data: seriesData }, { data: tagsData }, { count: totalGeral }] = await Promise.all([
+    listarItensPagina(supabase, filtros, undefined, limite),
     supabase.from('series').select('id, nome, serie_tags(tag_id)').order('nome'),
     supabase.from('tags').select('id, nome, tipo, cor').order('nome'),
+    supabase.from('itens').select('id', { count: 'exact', head: true }),
   ])
+  const filtrando = Boolean(
+    filtros.busca ||
+      filtros.estado ||
+      filtros.estados ||
+      filtros.tipo ||
+      filtros.serieId ||
+      filtros.serieIds ||
+      filtros.semCapa ||
+      filtros.semIsbn ||
+      Object.keys(filtros.tagsPorTipo ?? {}).length > 0
+  )
 
   const capaMap = urlsDeCapas(itens.map((i) => i.capa_url)
   )
@@ -60,7 +74,11 @@ export default async function ColecaoPage({
       <ScrollRestore />
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <h1 className="font-heading text-[28px] font-extrabold tracking-tight text-foreground">
-          Coleção <span className="font-normal text-muted-foreground">· {total} {total === 1 ? 'item' : 'itens'}</span>
+          Coleção{' '}
+          <span className="font-normal text-muted-foreground" aria-live="polite">
+            · {filtrando && totalGeral !== null ? `${total} de ${totalGeral}` : total}{' '}
+            {(filtrando && totalGeral !== null ? totalGeral : total) === 1 ? 'item' : 'itens'}
+          </span>
         </h1>
         <LiHoje />
       </div>

@@ -15,7 +15,8 @@ export function uuidOuNull(valor: string | undefined): string | null {
 }
 
 /**
- * Lê os filtros de `?estado=…&tipo=…` da URL. Valor inválido é IGNORADO (a lista aparece sem
+ * Lê os filtros de `?estado=…&tipo=…` da URL. Estado, série e tags aceitam lista separada por vírgula (OU);
+ * `?todas=personagem,autor` exige TODAS as tags escolhidas nesses tipos. Valor inválido é IGNORADO (a lista aparece sem
  * aquele filtro) em vez de derrubar a página com HTTP 500 por causa de um link digitado errado.
  */
 export function lerFiltrosDaUrl(params: Record<string, string | undefined>): FiltrosItens {
@@ -28,15 +29,27 @@ export function lerFiltrosDaUrl(params: Record<string, string | undefined>): Fil
     if (ids.length > 0) tagsPorTipo[tipo] = ids
   }
 
-  const estado = estadoDoFiltro.safeParse(params.estado).data
+  // `?estado=desejo,lido`: lista (OU). Um só continua saindo como `estado`/`aCaminho`, como sempre.
+  const estados = [
+    ...new Set((params.estado ?? '').split(',').map((e) => estadoDoFiltro.safeParse(e).data).filter((e) => e !== undefined)),
+  ]
+  const estado = estados.length === 1 ? estados[0] : undefined
+  const serieIds = [...new Set((params.serie ?? '').split(',').filter((id) => uuid.safeParse(id).success))].slice(0, 50)
+  const tiposTodas = new Set((params.todas ?? '').split(','))
+  const tagsTodas = TIPOS_TAG_DEDICADOS.map(({ tipo }) => tipo).filter((t) => tiposTodas.has(t) && tagsPorTipo[t])
+
   return {
     estado: estado === 'a_caminho' ? 'desejo' : estado,
     ...(estado === 'a_caminho' && { aCaminho: true }),
     ...(estado === 'desejo' && { aCaminho: false }),
+    ...(estados.length > 1 && { estados }),
     tipo: tipoObra.safeParse(params.tipo).data,
-    serieId: uuidOuNull(params.serie) ?? undefined,
+    serieId: serieIds.length === 1 ? serieIds[0] : undefined,
+    ...(serieIds.length > 1 && { serieIds }),
+    ...(tagsTodas.length > 0 && { tagsTodas }),
     busca: params.busca?.trim().slice(0, 100) || undefined,
     semCapa: params.capa === 'sem',
+    semIsbn: params.isbn === 'sem',
     tagsPorTipo,
   }
 }
