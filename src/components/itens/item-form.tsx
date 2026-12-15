@@ -38,7 +38,8 @@ import {
   updateItem,
   uploadCapaManual,
 } from '@/app/(app)/itens/actions'
-import { removerFotoDaCritica, salvarFotoDaCritica } from '@/app/(app)/itens/foto-critica-actions'
+import { removerFotoDaCritica } from '@/app/(app)/itens/foto-critica-actions'
+import { enviarFotoDaCritica } from '@/lib/foto-critica-envio'
 import { CampoFotoDaCritica, type FotoNova } from '@/components/itens/campo-foto-da-critica'
 import { urlDaFotoPropria } from '@/lib/foto-critica'
 import { agruparTagsPorTipo, TIPOS_TAG_DEDICADOS } from '@/lib/tags-por-tipo'
@@ -166,12 +167,8 @@ export function ItemForm({
   /** Envia/remove a foto da crítica depois que o texto foi salvo. Devolve o erro (o texto já está salvo de qualquer jeito). */
   async function aplicarFotoDaCritica(itemId: string): Promise<string | null> {
     if (fotoNova) {
-      const ext = fotoNova.blob.type === 'image/webp' ? 'webp' : fotoNova.blob.type === 'image/png' ? 'png' : 'jpg'
-      const fd = new FormData()
-      fd.append('file', new File([fotoNova.blob], `foto.${ext}`, { type: fotoNova.blob.type }))
-      const r = await salvarFotoDaCritica(itemId, fd)
-      if (!r.ok) return r.erro
-      URL.revokeObjectURL(fotoNova.url)
+      const erro = await enviarFotoDaCritica(itemId, fotoNova)
+      if (erro) return erro
       setFotoNova(null)
       setTirarFoto(false)
       return null

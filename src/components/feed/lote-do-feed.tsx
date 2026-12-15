@@ -7,6 +7,8 @@ import { Estrelas } from '@/components/ui/estrelas'
 import { CriticaSpoiler } from '@/components/ui/critica-spoiler'
 import { avaliacaoDoPost, tituloDoPost, urlDeCapaDoVolumeDoLote, type PostDoFeed, type VolumeDoLoteNoFeed } from '@/lib/feed'
 import { formatarNota } from '@/lib/nota'
+import { urlDaFotoDoFeed } from '@/lib/foto-critica'
+import { FotoDaCritica } from '@/components/feed/foto-da-critica'
 import { cn } from '@/lib/utils'
 
 /** Quantas capas aparecem lado a lado antes do "+N". */
@@ -21,6 +23,13 @@ function Miniatura({ volume, className }: { volume: VolumeDoLoteNoFeed; classNam
   )
 }
 
+/** Foto da crítica do volume (0044), se houver; borrada para os outros quando a crítica é spoiler. */
+function FotoDoVolume({ volume, proprio }: { volume: VolumeDoLoteNoFeed; proprio: boolean }) {
+  const url = urlDaFotoDoFeed(volume.itemId, volume.fotoVersao)
+  if (!url) return null
+  return <FotoDaCritica src={url} spoiler={volume.fotoSpoiler} proprio={proprio} className="mt-1 max-w-sm" />
+}
+
 /**
  * Corpo do card de lote do "Li hoje" (0035): as capas dos volumes lidos juntos e, recolhida por padrão, a lista com título,
  * série, nota e crítica de cada um. A visibilidade (nota só entre amigos, spoiler fechado) já vem decidida pelo banco.
@@ -31,6 +40,7 @@ export function LoteDoFeed({ post, volumes }: { post: Pick<PostDoFeed, 'qtd' | '
   const total = volumes.length
   const av = avaliacaoDoPost({ ...post, qtd: total, serieNota: null, serieCritica: null })
   const excedente = total - CAPAS_VISIVEIS
+  const comFoto = volumes.filter((v) => v.fotoVersao).length
 
   return (
     <div className="flex flex-col gap-3">
@@ -62,7 +72,10 @@ export function LoteDoFeed({ post, volumes }: { post: Pick<PostDoFeed, 'qtd' | '
         onClick={() => setAberto((v) => !v)}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-3 text-left text-sm text-foreground hover:bg-white/[0.04] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
       >
-        <span>{aberto ? 'Esconder os volumes' : `Ver os ${total} volumes`}</span>
+        <span>
+          {aberto ? 'Esconder os volumes' : `Ver os ${total} volumes`}
+          {!aberto && comFoto > 0 && <span className="text-muted-foreground">{` · ${comFoto} ${comFoto === 1 ? 'foto' : 'fotos'}`}</span>}
+        </span>
         <ChevronDown aria-hidden className={cn('size-4 shrink-0 transition-transform', aberto && 'rotate-180')} />
       </button>
 
@@ -83,6 +96,7 @@ export function LoteDoFeed({ post, volumes }: { post: Pick<PostDoFeed, 'qtd' | '
                   </div>
                 )}
                 {v.critica && <CriticaSpoiler texto={v.critica} spoiler={v.criticaSpoiler} proprio={post.proprio} textoClassName="text-xs" />}
+                <FotoDoVolume volume={v} proprio={post.proprio} />
               </div>
             </li>
           ))}

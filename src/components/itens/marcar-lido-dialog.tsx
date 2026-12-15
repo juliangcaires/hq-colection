@@ -9,8 +9,10 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Estrelas } from '@/components/ui/estrelas'
 import { marcarLidoEmLote } from '@/app/(app)/itens/actions'
 import { desembrulhar } from '@/lib/resultado'
+import { CampoFotoDaCritica, type FotoNova } from '@/components/itens/campo-foto-da-critica'
+import { enviarFotoDaCritica } from '@/lib/foto-critica-envio'
 
-/** Marca um item como lido já pedindo nota e crítica — as duas são opcionais ("Pular" só marca). */
+/** Marca um item como lido já pedindo nota, crítica e foto (0043) — todas opcionais ("Pular" só marca). */
 export function MarcarLidoDialog({
   itemId,
   titulo,
@@ -26,16 +28,27 @@ export function MarcarLidoDialog({
 }) {
   const [nota, setNota] = useState<number | null>(null)
   const [critica, setCritica] = useState('')
+  const [foto, setFoto] = useState<FotoNova | null>(null)
   const [isPending, startTransition] = useTransition()
+
+  function trocarFoto(nova: FotoNova | null) {
+    if (foto) URL.revokeObjectURL(foto.url)
+    setFoto(nova)
+  }
 
   function salvar(comAvaliacao: boolean) {
     startTransition(async () => {
       try {
         desembrulhar(await marcarLidoEmLote([itemId], comAvaliacao ? { nota, critica: critica || null } : undefined))
-        toast.success(`"${titulo}" marcado como lido`)
+        // A foto vai depois da leitura gravada: se falhar, o "lido" e a crítica já estão salvos.
+        const erroFoto = comAvaliacao && foto ? await enviarFotoDaCritica(itemId, foto) : null
+        if (erroFoto) toast.error(`"${titulo}" marcado como lido, mas a foto não foi enviada: ${erroFoto}. Anexe de novo na página do item.`)
+        else toast.success(`"${titulo}" marcado como lido`)
         onOpenChange(false)
         setNota(null)
         setCritica('')
+        if (foto && !erroFoto) setFoto(null)
+        else trocarFoto(null)
         onDone?.()
       } catch (e) {
         toast.error(e instanceof Error ? e.message : 'Erro ao marcar como lido')
@@ -45,7 +58,7 @@ export function MarcarLidoDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle>Marcar como lido</DialogTitle>
           <DialogDescription className="truncate">{titulo}</DialogDescription>
@@ -67,6 +80,14 @@ export function MarcarLidoDialog({
               className="rounded-xl bg-surface-2"
             />
           </div>
+          <CampoFotoDaCritica
+            fotoAtual={null}
+            nova={foto}
+            removida={false}
+            desabilitado={isPending}
+            onNova={trocarFoto}
+            onRemover={() => trocarFoto(null)}
+          />
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => salvar(false)} disabled={isPending}>

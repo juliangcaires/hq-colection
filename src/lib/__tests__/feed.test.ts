@@ -155,13 +155,29 @@ describe('card de lote do "Li hoje" (0035)', () => {
     const [lote, solto, antigo] = await carregarFeed({ rpc } as never)
     expect(lote.loteId).toBe('L1')
     expect(lote.loteItens).toHaveLength(3)
-    expect(lote.loteItens![0]).toEqual({ itemId: 'a', serieNome: 'S', titulo: 'T a', numeroVolume: 2, capa: arquivo, nota: 4.5, critica: 'ok', criticaSpoiler: true })
+    // Sem os campos da foto (antes da 0044) o volume vem sem foto.
+    expect(lote.loteItens![0]).toEqual({ itemId: 'a', serieNome: 'S', titulo: 'T a', numeroVolume: 2, capa: arquivo, nota: 4.5, critica: 'ok', criticaSpoiler: true, fotoVersao: null, fotoSpoiler: false })
     expect(lote.loteItens![1]).toMatchObject({ itemId: 'b', serieNome: null, numeroVolume: null, capa: null, nota: null, critica: null, criticaSpoiler: false })
     expect(ehPostDeLote(lote)).toBe(true)
     for (const p of [solto, antigo]) {
       expect(p).toMatchObject({ loteId: null, loteItens: null })
       expect(ehPostDeLote(p)).toBe(false)
     }
+  })
+
+  it('foto da crítica de cada volume (0044) e do post comum (0043) chegam mapeadas', async () => {
+    const foto = '0f0f0f0f-0f0f-4f0f-8f0f-0f0f0f0f0f0f-resenha-1734000000000.webp'
+    const rpc = vi.fn(async () => ({
+      data: [
+        { ...linha, lote_id: 'L1', lote_itens: [vol('a', { foto_versao: foto, foto_spoiler: true }), vol('b', { foto_versao: null, foto_spoiler: false })] },
+        { ...linha, item_id: 'x', qtd: 1, foto_item: 'x', foto_versao: foto, foto_spoiler: false },
+      ],
+      error: null,
+    }))
+    const [lote, solto] = await carregarFeed({ rpc } as never)
+    expect(lote.loteItens![0]).toMatchObject({ fotoVersao: foto, fotoSpoiler: true })
+    expect(lote.loteItens![1]).toMatchObject({ fotoVersao: null, fotoSpoiler: false })
+    expect(solto).toMatchObject({ fotoItem: 'x', fotoVersao: foto, fotoSpoiler: false })
   })
 
   it('lista malformada não derruba o feed: vira "sem lote"; um volume só não é card de lote', async () => {
