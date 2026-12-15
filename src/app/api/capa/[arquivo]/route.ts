@@ -1,7 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 
-// `<uuid>[-<carimbo>].<jpg|png|webp>`: o nome do arquivo guardado em `itens.capa_url`, sem a pasta do usuário.
-const NOME_VALIDO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-\d{10,16})?\.(jpg|png|webp)$/
+// `<uuid>[-resenha][-<carimbo>].<jpg|png|webp>`: o nome do arquivo guardado em `itens.capa_url` (ou em
+// `itens.critica_foto`, 0043), sem a pasta do usuário.
+const NOME_VALIDO = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(-resenha)?(-\d{10,16})?\.(jpg|png|webp)$/
 const MIME_POR_EXT: Record<string, string> = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
 
 /**

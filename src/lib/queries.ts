@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EstadoItem, ItemComRelacoes, Tag, TipoObra, TipoTag } from '@/lib/types'
 import { lerTodasAsLinhas, TAMANHO_PAGINA } from '@/lib/paginar'
 import { escaparLike } from '@/lib/like'
+import { filtrarCandidatos, TIPOS_TAG_PESQUISAVEIS, type CandidatoDeBusca } from '@/lib/busca-colecao'
 import {
   anosDeLeitura,
   filtrarSemNota,
@@ -36,6 +37,7 @@ type RawItemRow = {
   lido_em: string | null
   critica_privada: boolean
   critica_spoiler: boolean
+  critica_foto?: string | null
   melhor_da_serie: boolean
   variante_de: string | null
   capa_variante: boolean
@@ -80,17 +82,41 @@ function toItemComRelacoes(row: RawItemRow): ItemComRelacoes {
   }
 }
 
+/** Estado como o filtro da tela entende: "desejo" = desejo sem pedido; "a_caminho" = desejo com `pedido_em` (0038). */
+export type EstadoDoFiltro = 'desejo' | 'a_caminho' | 'comprado' | 'lido'
+
 export type FiltrosItens = {
   estado?: EstadoItem
+  /** Vários estados ao mesmo tempo (OU). Quando presente, vale no lugar de `estado`/`aCaminho`. */
+  estados?: EstadoDoFiltro[]
+  /** Várias séries (OU). Quando presente, vale no lugar de `serieId`. */
+  serieIds?: string[]
   /** Recorte dos desejos "a caminho" (0038, `pedido_em` preenchido): true = só eles, false = sem eles, ausente = tanto faz. */
   aCaminho?: boolean
   tipo?: TipoObra
   serieId?: string
+  /** Título, série, ISBN (com/sem hífen), autor e editora; parcial, sem diferenciar acento/caixa (`busca-colecao.ts`).
+   *  Em `listarItensPagina` é aplicada em memória; `listarItens` ainda usa `ilike` só no título. */
   busca?: string
   semCapa?: boolean
+  /** Só itens sem ISBN cadastrado (manutenção do cadastro). */
+  semIsbn?: boolean
   /** Para cada tipo com ids preenchidos: item precisa ter PELO MENOS UMA dessas tags (OR dentro do tipo).
    *  Entre tipos diferentes, todos os filtros preenchidos precisam ser satisfeitos (AND entre tipos). */
   tagsPorTipo?: Partial<Record<TipoTag, string[]>>
+  /** Tipos de tag no modo "todas": o item precisa ter TODAS as tags escolhidas daquele tipo (E), não só uma. */
+  tagsTodas?: TipoTag[]
+}
+
+/** Condição do PostgREST (`.or(...)`) para uma lista de estados do filtro. */
+export function condicaoDeEstados(estados: EstadoDoFiltro[]): string {
+  const partes: Record<EstadoDoFiltro, string> = {
+    desejo: 'and(estado.eq.desejo,pedido_em.is.null)',
+    a_caminho: 'and(estado.eq.desejo,pedido_em.not.is.null)',
+    comprado: 'estado.eq.comprado',
+    lido: 'estado.eq.lido',
+  }
+  return [...new Set(estados)].map((e) => partes[e]).join(',')
 }
 
 export async function listarItens(
@@ -107,13 +133,18 @@ export async function listarItens(
       .order(orderBy.column, { ascending: orderBy.ascending ?? false })
       .order('id')
 
-    if (filtros.estado) query = query.eq('estado', filtros.estado)
-    if (filtros.aCaminho === true) query = query.not('pedido_em', 'is', null)
-    if (filtros.aCaminho === false) query = query.is('pedido_em', null)
+    if (filtros.estados?.length) query = query.or(condicaoDeEstados(filtros.estados))
+    else {
+      if (filtros.estado) query = query.eq('estado', filtros.estado)
+      if (filtros.aCaminho === true) query = query.not('pedido_em', 'is', null)
+      if (filtros.aCaminho === false) query = query.is('pedido_em', null)
+    }
     if (filtros.tipo) query = query.eq('tipo', filtros.tipo)
-    if (filtros.serieId) query = query.eq('serie_id', filtros.serieId)
+    if (filtros.serieIds?.length) query = query.in('serie_id', filtros.serieIds)
+    else if (filtros.serieId) query = query.eq('serie_id', filtros.serieId)
     if (filtros.busca) query = query.ilike('titulo', `%${escaparLike(filtros.busca)}%`)
     if (filtros.semCapa) query = query.is('capa_url', null)
+    if (filtros.semIsbn) query = query.is('isbn', null)
 
     return query.range(de, ate)
   })
@@ -121,10 +152,13 @@ export async function listarItens(
   let itens = (data as unknown as RawItemRow[]).map(toItemComRelacoes)
 
   if (filtros.tagsPorTipo) {
-    for (const ids of Object.values(filtros.tagsPorTipo)) {
+    const todas = new Set(filtros.tagsTodas ?? [])
+    for (const [tipo, ids] of Object.entries(filtros.tagsPorTipo) as [TipoTag, string[] | undefined][]) {
       if (!ids || ids.length === 0) continue
-      const idSet = new Set(ids)
-      itens = itens.filter((i) => i.tagsEfetivas.some((t) => idSet.has(t.id)))
+      itens = itens.filter((i) => {
+        const doItem = new Set(i.tagsEfetivas.map((t) => t.id))
+        return todas.has(tipo) ? ids.every((id) => doItem.has(id)) : ids.some((id) => doItem.has(id))
+      })
     }
   }
 
@@ -143,19 +177,24 @@ const CARD_SELECT =
 /** Itens por chamada no `.in('id', …)` — URL do PostgREST tem limite de tamanho. */
 const IDS_POR_CONSULTA = 100
 
-type FiltroBase = Omit<FiltrosItens, 'tagsPorTipo'>
+type FiltroBase = Omit<FiltrosItens, 'tagsPorTipo' | 'tagsTodas'>
 
 // O builder do PostgREST tem um tipo genérico enorme (estoura o compilador ao encadear); aqui só se aplicam filtros.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function aplicarFiltros(query: any, f: FiltroBase): any {
   let q = query
-  if (f.estado) q = q.eq('estado', f.estado)
-  if (f.aCaminho === true) q = q.not('pedido_em', 'is', null)
-  if (f.aCaminho === false) q = q.is('pedido_em', null)
+  if (f.estados?.length) q = q.or(condicaoDeEstados(f.estados))
+  else {
+    if (f.estado) q = q.eq('estado', f.estado)
+    if (f.aCaminho === true) q = q.not('pedido_em', 'is', null)
+    if (f.aCaminho === false) q = q.is('pedido_em', null)
+  }
   if (f.tipo) q = q.eq('tipo', f.tipo)
-  if (f.serieId) q = q.eq('serie_id', f.serieId)
-  if (f.busca) q = q.ilike('titulo', `%${escaparLike(f.busca)}%`)
+  if (f.serieIds?.length) q = q.in('serie_id', f.serieIds)
+  else if (f.serieId) q = q.eq('serie_id', f.serieId)
+  // `busca` NÃO entra aqui: é aplicada em memória (acento, série, ISBN, autor, editora; ver `busca-colecao.ts`).
   if (f.semCapa) q = q.is('capa_url', null)
+  if (f.semIsbn) q = q.is('isbn', null)
   return q
 }
 
@@ -163,9 +202,9 @@ function aplicarFiltros(query: any, f: FiltroBase): any {
  * Uma "página" da lista: os primeiros `limite` itens (a tela pede mais com "carregar mais"),
  * só com os campos do card, e o total que casa com os filtros.
  *
- * Sem filtro de tag a paginação é no banco. Com filtro de tag (as tags do item MAIS as da série),
- * primeiro descobre-se quais itens casam — varrendo só `id`, `serie_id` e `item_tags` — e só
- * depois buscam-se os cards desses ids.
+ * Sem filtro de tag nem busca, a paginação é no banco. Com filtro de tag (as tags do item MAIS as da série)
+ * ou busca por texto, primeiro descobre-se quais itens casam — varrendo só colunas leves e filtrando em
+ * memória (`busca-colecao.ts`) — e só depois buscam-se os cards desses ids.
  */
 export async function listarItensPagina(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -179,7 +218,9 @@ export async function listarItensPagina(
     (ids): ids is string[] => Array.isArray(ids) && ids.length > 0
   )
 
-  if (grupos.length === 0) {
+  const busca = filtros.busca?.trim() || undefined
+
+  if (grupos.length === 0 && !busca) {
     // O PostgREST devolve no máximo 1000 linhas por consulta; acima disso busca em blocos.
     const itens: ItemDeLista[] = []
     let total = 0
@@ -200,9 +241,23 @@ export async function listarItensPagina(
     return { itens, total }
   }
 
-  const [candidatos, vinculosDeSerie] = await Promise.all([
-    lerTodasAsLinhas<{ id: string; serie_id: string | null; item_tags: { tag_id: string }[] | null }>((de, ate) =>
-      aplicarFiltros(supabase.from('itens').select('id, serie_id, item_tags(tag_id)'), filtros)
+  type Linha = {
+    id: string
+    titulo: string
+    isbn: string | null
+    capa_url: string | null
+    estado: EstadoItem
+    pedido_em: string | null
+    tipo: TipoObra
+    serie_id: string | null
+    item_tags: { tag_id: string }[] | null
+  }
+  const [linhas, vinculosDeSerie, seriesDaBusca, tagsDaBusca] = await Promise.all([
+    lerTodasAsLinhas<Linha>((de, ate) =>
+      aplicarFiltros(
+        supabase.from('itens').select('id, titulo, isbn, capa_url, estado, pedido_em, tipo, serie_id, item_tags(tag_id)'),
+        filtros
+      )
         .order(orderBy.column, { ascending })
         .order('id')
         .range(de, ate)
@@ -210,6 +265,17 @@ export async function listarItensPagina(
     lerTodasAsLinhas<{ serie_id: string; tag_id: string }>((de, ate) =>
       supabase.from('serie_tags').select('serie_id, tag_id').order('serie_id').order('tag_id').range(de, ate)
     ),
+    // Nomes de série e de autor/editora só importam para a busca por texto.
+    busca
+      ? lerTodasAsLinhas<{ id: string; nome: string }>((de, ate) =>
+          supabase.from('series').select('id, nome').order('id').range(de, ate)
+        )
+      : Promise.resolve([]),
+    busca
+      ? lerTodasAsLinhas<{ id: string; nome: string }>((de, ate) =>
+          supabase.from('tags').select('id, nome').in('tipo', TIPOS_TAG_PESQUISAVEIS).order('id').range(de, ate)
+        )
+      : Promise.resolve([]),
   ])
 
   const tagsDaSerie = new Map<string, Set<string>>()
@@ -218,12 +284,33 @@ export async function listarItensPagina(
     atual.add(tag_id)
     tagsDaSerie.set(serie_id, atual)
   }
+  const nomeDaSerie = new Map(seriesDaBusca.map((s) => [s.id, s.nome]))
+  const nomeDaTagPesquisavel = new Map(tagsDaBusca.map((t) => [t.id, t.nome]))
 
-  const casam = candidatos.filter((c) => {
-    const efetivas = new Set((c.item_tags ?? []).map((t) => t.tag_id))
-    if (c.serie_id) for (const t of tagsDaSerie.get(c.serie_id) ?? []) efetivas.add(t)
-    return grupos.every((grupo) => grupo.some((id) => efetivas.has(id)))
+  const candidatos: CandidatoDeBusca[] = linhas.map((l) => {
+    const tagIds = new Set((l.item_tags ?? []).map((t) => t.tag_id))
+    if (l.serie_id) for (const t of tagsDaSerie.get(l.serie_id) ?? []) tagIds.add(t)
+    const nomesPesquisaveis: string[] = []
+    for (const id of tagIds) {
+      const nome = nomeDaTagPesquisavel.get(id)
+      if (nome) nomesPesquisaveis.push(nome)
+    }
+    return {
+      id: l.id,
+      titulo: l.titulo,
+      isbn: l.isbn,
+      capa_url: l.capa_url,
+      estado: l.estado,
+      pedido_em: l.pedido_em,
+      tipo: l.tipo,
+      serie_id: l.serie_id,
+      serieNome: l.serie_id ? (nomeDaSerie.get(l.serie_id) ?? null) : null,
+      tagIds,
+      nomesPesquisaveis,
+    }
   })
+
+  const casam = filtrarCandidatos(candidatos, { ...filtros, busca })
 
   const idsDaPagina = casam.slice(0, limite).map((c) => c.id)
   const blocos: string[][] = []

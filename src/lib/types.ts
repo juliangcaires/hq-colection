@@ -64,6 +64,8 @@ export type Item = {
   critica_privada: boolean
   /** Crítica com spoiler: para os outros ela aparece num cartão recolhido (0024); para você, normal, com selo. */
   critica_spoiler: boolean
+  /** Foto da crítica (0043): caminho no bucket privado `capas` (`<user>/<item>-resenha-<carimbo>.<ext>`); null sem foto. */
+  critica_foto?: string | null
   /** Melhor volume da série (0030): no máximo um por série, só em volume lido e principal. */
   melhor_da_serie: boolean
   /** Data em que virou lido (AAAA-MM-DD); null em item não lido ou lido antes da coluna existir. */

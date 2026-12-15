@@ -78,6 +78,13 @@ export type PostDoFeed = {
    */
   loteId: string | null
   loteItens: VolumeDoLoteNoFeed[] | null
+  /**
+   * Foto da crítica (0043): o item dela, o nome do arquivo (versão, quebra o cache ao trocar) e se a crítica dela é
+   * spoiler (aí a foto aparece borrada para os outros). Nulos sem foto visível, no card de lote e sem a migration.
+   */
+  fotoItem: string | null
+  fotoVersao: string | null
+  fotoSpoiler: boolean
 }
 
 /** Item tirado do feed que ainda pode voltar (0031): um por post original (série + dia). */
@@ -174,6 +181,9 @@ export async function carregarFeed(supabase: Cliente, antes: string | null = nul
     capaDestaqueItem: (r.capa_destaque_item as string | null) ?? null,
     loteId: (r.lote_id as string | null) ?? null,
     loteItens: lerLoteItens(r.lote_itens),
+    fotoItem: (r.foto_item as string | null) ?? null,
+    fotoVersao: (r.foto_versao as string | null) ?? null,
+    fotoSpoiler: r.foto_spoiler === true,
   }))
 }
 

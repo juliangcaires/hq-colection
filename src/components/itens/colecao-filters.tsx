@@ -6,27 +6,24 @@ import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { SegmentedControl } from '@/components/ui/segmented-control'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Button } from '@/components/ui/button'
-import { OpcaoFilter } from '@/components/itens/opcao-filter'
+import { OpcaoFilter, type ModoDeCombinacao } from '@/components/itens/opcao-filter'
 import { TIPOS_TAG_DEDICADOS } from '@/lib/tags-por-tipo'
 import type { TagLite, TipoObra, TipoTag } from '@/lib/types'
 
 type SerieOpcao = { id: string; nome: string; tagIds: string[] }
 
-const ESTADO_ITEMS = [
-  { value: 'todos', label: 'Todos os estados' },
-  { value: 'desejo', label: 'Desejo' },
-  { value: 'a_caminho', label: 'A caminho' },
-  { value: 'comprado', label: 'Comprado' },
-  { value: 'lido', label: 'Lido' },
+const ESTADO_OPCOES = [
+  { id: 'desejo', nome: 'Desejo' },
+  { id: 'a_caminho', nome: 'A caminho' },
+  { id: 'comprado', nome: 'Comprado' },
+  { id: 'lido', nome: 'Lido' },
 ]
+
+/** Editora é única no cadastro do item, mas no filtro dá para escolher várias ("Panini ou JBC"). */
+const MULTIPLA_NO_FILTRO: Partial<Record<TipoTag, boolean>> = { editora: true }
+/** "Todas" não faz sentido onde o item tem um valor só (editora). */
+const ACEITA_TODAS = (tipo: TipoTag) => tipo !== 'editora'
 
 const TIPO_OPCOES: { value: 'todos' | TipoObra; label: string }[] = [
   { value: 'todos', label: 'Todos' },
@@ -47,12 +44,14 @@ export function ColecaoFilters({
   mostrarEstado = true,
   mostrarAgrupar = true,
   mostrarSemCapa = true,
+  mostrarSemIsbn = true,
 }: {
   series: SerieOpcao[]
   tags: TagLite[]
   mostrarEstado?: boolean
   mostrarAgrupar?: boolean
   mostrarSemCapa?: boolean
+  mostrarSemIsbn?: boolean
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -69,6 +68,14 @@ export function ColecaoFilters({
     })
   }
 
+  // A URL é a fonte da verdade: voltar/avançar no histórico ou "Limpar filtros" trazem a caixa junto.
+  const buscaDaUrl = searchParams.get('busca') ?? ''
+  const [buscaSincronizada, setBuscaSincronizada] = useState(buscaDaUrl)
+  if (buscaDaUrl !== buscaSincronizada) {
+    setBuscaSincronizada(buscaDaUrl)
+    setBusca(buscaDaUrl)
+  }
+
   useEffect(() => {
     const t = setTimeout(() => {
       if (busca !== (searchParams.get('busca') ?? '')) setParam('busca', busca || null)
@@ -79,12 +86,20 @@ export function ColecaoFilters({
 
   const agrupar = searchParams.get('agrupar') === '1'
   const semCapa = searchParams.get('capa') === 'sem'
+  const semIsbn = searchParams.get('isbn') === 'sem'
   const editoraIds = idsDoParam(searchParams, 'editora')
-  const editoraId = editoraIds[0]
+  const tiposTodas = idsDoParam(searchParams, 'todas')
 
-  // Cascata: com uma editora escolhida, só as séries dela entram na lista.
-  const seriesVisiveis = series.filter((s) => !editoraId || s.tagIds.includes(editoraId))
-  const serieId = searchParams.get('serie')
+  // Cascata: com editora(s) escolhida(s), só as séries delas entram na lista.
+  const seriesVisiveis = series.filter((s) => editoraIds.length === 0 || editoraIds.some((id) => s.tagIds.includes(id)))
+  const serieIds = idsDoParam(searchParams, 'serie')
+
+  function setModo(tipo: TipoTag, modo: ModoDeCombinacao) {
+    const novos = new Set(tiposTodas)
+    if (modo === 'todas') novos.add(tipo)
+    else novos.delete(tipo)
+    setParam('todas', novos.size > 0 ? [...novos].join(',') : null)
+  }
 
   return (
     <div
@@ -102,8 +117,8 @@ export function ColecaoFilters({
         />
         <Input
           type="search"
-          aria-label="Buscar por título"
-          placeholder="Buscar por título..."
+          aria-label="Buscar por título, série, ISBN, autor ou editora"
+          placeholder="Título, série, ISBN, autor, editora..."
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           className="h-12 rounded-xl bg-surface-2 pl-10"
@@ -120,31 +135,21 @@ export function ColecaoFilters({
 
       <div className="-mx-5 flex items-center gap-2 overflow-x-auto px-5 lg:mx-0 lg:contents lg:overflow-visible lg:px-0">
       {mostrarEstado && (
-        <Select
-          items={ESTADO_ITEMS}
-          value={searchParams.get('estado') ?? 'todos'}
-          onValueChange={(v) => setParam('estado', v === 'todos' ? null : v)}
-        >
-          <SelectTrigger className={cn(CHIP, "w-auto gap-2 border-border bg-card", searchParams.get('estado') && "border-primary bg-primary/15")}>
-            <SelectValue placeholder="Estado" />
-          </SelectTrigger>
-          <SelectContent>
-            {ESTADO_ITEMS.map((i) => (
-              <SelectItem key={i.value} value={i.value}>
-                {i.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <OpcaoFilter
+          label="Estado"
+          multiple
+          options={ESTADO_OPCOES}
+          selectedIds={idsDoParam(searchParams, 'estado')}
+          onChange={(ids) => setParam('estado', ids.length > 0 ? ids.join(',') : null)}
+        />
       )}
 
       <OpcaoFilter
         label="Série"
-        multiple={false}
+        multiple
         options={seriesVisiveis}
-        selectedIds={serieId ? [serieId] : []}
-        onChange={(ids) => setParam('serie', ids[0] ?? null)}
-        limparLabel="Todas séries"
+        selectedIds={serieIds}
+        onChange={(ids) => setParam('serie', ids.length > 0 ? ids.join(',') : null)}
         // O nome sai da lista COMPLETA: se a cascata por editora esconder a série
         // escolhida, o filtro continua ativo e precisa continuar se identificando.
         nomeSelecionado={(id) => series.find((s) => s.id === id)?.nome}
@@ -157,10 +162,12 @@ export function ColecaoFilters({
           <OpcaoFilter
             key={key}
             label={label}
-            multiple={multiple}
+            multiple={MULTIPLA_NO_FILTRO[key] ?? multiple}
             options={tags.filter((t) => t.tipo === key)}
             selectedIds={selectedIds}
             onChange={(ids) => setParam(key, ids.length > 0 ? ids.join(',') : null)}
+            modo={tiposTodas.includes(key) ? 'todas' : 'qualquer'}
+            onModoChange={ACEITA_TODAS(key) ? (m) => setModo(key, m) : undefined}
           />
         )
       })}
@@ -187,8 +194,26 @@ export function ColecaoFilters({
         </Button>
       )}
 
-      <Button variant="ghost" className="h-11 shrink-0 rounded-full px-3.5 text-link" onClick={() => startTransition(() => router.push(pathname))}>
-        Limpar filtros
+      {mostrarSemIsbn && (
+        <Button
+          variant="outline"
+          aria-pressed={semIsbn}
+          className={cn(CHIP, semIsbn ? 'border-primary bg-primary/15' : 'bg-card')}
+          onClick={() => setParam('isbn', semIsbn ? null : 'sem')}
+        >
+          Sem ISBN
+        </Button>
+      )}
+
+      <Button
+        variant="ghost"
+        className="h-11 shrink-0 rounded-full px-3.5 text-link"
+        onClick={() => {
+          setBusca('')
+          startTransition(() => router.push(pathname))
+        }}
+      >
+        Limpar busca e filtros
       </Button>
       </div>
     </div>

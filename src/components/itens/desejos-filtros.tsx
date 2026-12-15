@@ -86,17 +86,18 @@ export function DesejosFiltros({
   }, [busca])
 
   const semCapa = searchParams.get('capa') === 'sem'
-  const editoraId = idsDoParam(searchParams, 'editora')[0]
+  const editoraIds = idsDoParam(searchParams, 'editora')
 
-  // Cascata: com uma editora escolhida, só as séries dela entram na lista.
-  const seriesVisiveis = series.filter((s) => !editoraId || s.tagIds.includes(editoraId))
+  // Cascata: com editora(s) escolhida(s), só as séries delas entram na lista.
+  const seriesVisiveis = series.filter((s) => editoraIds.length === 0 || editoraIds.some((id) => s.tagIds.includes(id)))
 
   const tipos: TipoDeFiltro[] = [
-    { param: 'serie', label: 'Série', multiple: false, opcoes: seriesVisiveis },
-    ...TIPOS_TAG_DEDICADOS.map(({ tipo, label, multiple }) => ({
+    { param: 'serie', label: 'Série', multiple: true, opcoes: seriesVisiveis },
+    ...TIPOS_TAG_DEDICADOS.map(({ tipo, label }) => ({
       param: tipo as string,
       label,
-      multiple,
+      // No filtro, toda escolha é múltipla (OU) — inclusive editora, que no cadastro é única.
+      multiple: true,
       opcoes: tags.filter((t) => t.tipo === tipo),
     })),
   ]
@@ -155,8 +156,8 @@ export function DesejosFiltros({
           />
           <Input
             type="search"
-            aria-label="Buscar por título"
-            placeholder="Buscar por título..."
+            aria-label="Buscar por título, série, ISBN, autor ou editora"
+            placeholder="Título, série, ISBN, autor, editora..."
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             className="h-11 rounded-[10px] bg-surface-2 pl-10"

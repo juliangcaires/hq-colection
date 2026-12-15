@@ -144,7 +144,7 @@ async function deleteItemImpl(id: string) {
   const supabase = await createClient()
   const { data: existente, error: erroBusca } = await supabase
     .from('itens')
-    .select('capa_url')
+    .select('capa_url, critica_foto')
     .eq('id', id)
     .maybeSingle()
   if (erroBusca) throw new Error(erroBusca.message)
@@ -153,6 +153,8 @@ async function deleteItemImpl(id: string) {
   const { error } = await supabase.from('itens').delete().eq('id', id)
   if (error) throw new Error(error.message)
   await removerCapaAntiga(supabase, existente.capa_url, null)
+  // A foto da crítica (0043) vai junto com o item.
+  await removerCapaAntiga(supabase, existente.critica_foto, null)
   revalidateListagens()
 }
 

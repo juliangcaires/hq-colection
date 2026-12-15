@@ -52,7 +52,7 @@ export default async function DesejosPage({
   const ordem = lerOrdemDesejos(params.ordem)
   const agrupar = lerAgruparPorSerie(params.agrupar)
   // Aqui vêm todos os desejos (os "a caminho" inclusos): a tela separa os dois grupos.
-  const filtros = { ...lerFiltrosDaUrl(params), aCaminho: undefined }
+  const filtros = { ...lerFiltrosDaUrl(params), aCaminho: undefined, estados: undefined }
 
   const [{ itens: recorte, total }, { data: seriesData }, { data: tagsData }] = await Promise.all([
     listarItensPagina(
@@ -91,7 +91,9 @@ export default async function DesejosPage({
     filtros.busca ||
       filtros.tipo ||
       filtros.serieId ||
+      filtros.serieIds ||
       filtros.semCapa ||
+      filtros.semIsbn ||
       Object.keys(filtros.tagsPorTipo ?? {}).length > 0
   )
 
