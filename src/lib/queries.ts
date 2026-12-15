@@ -37,6 +37,7 @@ type RawItemRow = {
   lido_em: string | null
   critica_privada: boolean
   critica_spoiler: boolean
+  critica_foto?: string | null
   melhor_da_serie: boolean
   variante_de: string | null
   capa_variante: boolean

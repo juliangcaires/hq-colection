@@ -38,6 +38,9 @@ import {
   updateItem,
   uploadCapaManual,
 } from '@/app/(app)/itens/actions'
+import { removerFotoDaCritica, salvarFotoDaCritica } from '@/app/(app)/itens/foto-critica-actions'
+import { CampoFotoDaCritica, type FotoNova } from '@/components/itens/campo-foto-da-critica'
+import { urlDaFotoPropria } from '@/lib/foto-critica'
 import { agruparTagsPorTipo, TIPOS_TAG_DEDICADOS } from '@/lib/tags-por-tipo'
 import type { EstadoItem, ItemComRelacoes, TagLite, TipoObra, TipoTag } from '@/lib/types'
 import { CandidatosDeCapa } from '@/components/itens/candidatos-de-capa'
@@ -90,6 +93,9 @@ export function ItemForm({
   const [lidoEm, setLidoEm] = useState(item?.lido_em ?? '')
   const [criticaPrivada, setCriticaPrivada] = useState(item?.critica_privada ?? false)
   const [criticaSpoiler, setCriticaSpoiler] = useState(item?.critica_spoiler ?? false)
+  // Foto da crítica (0043): preparada aqui, enviada no "Salvar" depois do texto.
+  const [fotoNova, setFotoNova] = useState<FotoNova | null>(null)
+  const [tirarFoto, setTirarFoto] = useState(false)
   const [capaVariante, setCapaVariante] = useState(item?.capa_variante ?? false)
   const [capaVarianteNome, setCapaVarianteNome] = useState(item?.capa_variante_nome ?? '')
   // "A caminho" (0038): desejo já comprado que ainda não chegou. Só existe com estado desejo; fora dele o pedido gravado
@@ -157,6 +163,27 @@ export function ItemForm({
     setTagsPorTipo(agruparTagsPorTipo(item.tagsItem.map((t) => t.id), item.tagsItem))
   }
 
+  /** Envia/remove a foto da crítica depois que o texto foi salvo. Devolve o erro (o texto já está salvo de qualquer jeito). */
+  async function aplicarFotoDaCritica(itemId: string): Promise<string | null> {
+    if (fotoNova) {
+      const ext = fotoNova.blob.type === 'image/webp' ? 'webp' : fotoNova.blob.type === 'image/png' ? 'png' : 'jpg'
+      const fd = new FormData()
+      fd.append('file', new File([fotoNova.blob], `foto.${ext}`, { type: fotoNova.blob.type }))
+      const r = await salvarFotoDaCritica(itemId, fd)
+      if (!r.ok) return r.erro
+      URL.revokeObjectURL(fotoNova.url)
+      setFotoNova(null)
+      setTirarFoto(false)
+      return null
+    }
+    if (tirarFoto) {
+      const r = await removerFotoDaCritica(itemId)
+      if (!r.ok) return r.erro
+      setTirarFoto(false)
+    }
+    return null
+  }
+
   function handleSave() {
     if (!titulo.trim()) {
       setDadosAberto(true)
@@ -207,10 +234,14 @@ export function ItemForm({
         }
         if (item) {
           desembrulhar(await updateItem(item.id, input))
-          toast.success('Item atualizado')
+          const erroFoto = await aplicarFotoDaCritica(item.id)
+          if (erroFoto) toast.error(`Item salvo, mas a foto não: ${erroFoto}`)
+          else toast.success('Item atualizado')
         } else {
           const id = desembrulhar(await createItem(input))
-          toast.success('Item criado')
+          const erroFoto = await aplicarFotoDaCritica(id)
+          if (erroFoto) toast.error(`Item criado, mas a foto não: ${erroFoto}`)
+          else toast.success('Item criado')
           router.push(`/item/${id}`)
           return
         }
@@ -794,6 +825,23 @@ export function ItemForm({
                   placeholder="O que você achou da leitura?"
                 />
               </Campo>
+              <CampoFotoDaCritica
+                fotoAtual={urlDaFotoPropria(item?.critica_foto)}
+                nova={fotoNova}
+                removida={tirarFoto}
+                desabilitado={isPending}
+                onNova={(f) => {
+                  if (fotoNova) URL.revokeObjectURL(fotoNova.url)
+                  setFotoNova(f)
+                  setTirarFoto(false)
+                }}
+                onRemover={() => {
+                  if (fotoNova) URL.revokeObjectURL(fotoNova.url)
+                  setFotoNova(null)
+                  // Só marca para remover se havia uma foto salva; descartar uma foto nova não salva basta.
+                  setTirarFoto(Boolean(item?.critica_foto))
+                }}
+              />
               <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
                 <Checkbox checked={criticaPrivada} onCheckedChange={(v) => setCriticaPrivada(v === true)} />
                 Crítica privada (não aparece em link nem para amigos)

@@ -9,6 +9,8 @@ import { Estrelas } from '@/components/ui/estrelas'
 import { CriticaSpoiler } from '@/components/ui/critica-spoiler'
 import { InteracaoDoItem } from '@/components/feed/interacao-do-item'
 import { LoteDoFeed } from '@/components/feed/lote-do-feed'
+import { FotoDaCritica } from '@/components/feed/foto-da-critica'
+import { urlDaFotoDoFeed } from '@/lib/foto-critica'
 import { avaliacaoDoPost, ehPostDeLote, tempoRelativo, tituloDoPost, urlDeCapaDoFeed, type PostDoFeed } from '@/lib/feed'
 import { formatarNota } from '@/lib/nota'
 
@@ -20,6 +22,8 @@ export function PostDoFeed({ post, onOcultar }: { post: PostDoFeed; onOcultar?: 
   const nome = post.nome || post.apelido || 'Alguém'
   const titulo = tituloDoPost(post)
   const av = avaliacaoDoPost(post)
+  // Foto da crítica (0043): só no post comum (o card de lote não mostra). Sem foto, o post fica como sempre foi.
+  const foto = post.fotoItem ? urlDaFotoDoFeed(post.fotoItem, post.fotoVersao) : null
   // Card de lote do "Li hoje" (0035): capas dos volumes + lista que se expande, no lugar do corpo de um volume.
   const lote = !post.releitura && ehPostDeLote(post) ? post.loteItens : null
   // Post de vários volumes sai inteiro: o aviso diz quantos.
@@ -78,6 +82,8 @@ export function PostDoFeed({ post, onOcultar }: { post: PostDoFeed; onOcultar?: 
         </div>
       </div>
       )}
+
+      {!lote && foto && <FotoDaCritica src={foto} spoiler={post.fotoSpoiler} proprio={post.proprio} />}
 
       <InteracaoDoItem itemId={post.itemId} curti={post.curti} curtidas={post.curtidas} comentarios={post.comentarios} />
     </article>
