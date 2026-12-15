@@ -30,7 +30,7 @@ beforeAll(async () => {
     create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
     create role authenticated; create role anon;
   `)
-  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica']) {
+  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed']) {
     await db.exec(readFileSync(path.join(PASTA, `${f}.sql`), 'utf8'))
   }
   await db.exec(`
@@ -5727,5 +5727,78 @@ describe('foto na crítica (migration 0043)', () => {
     expect(sql).toContain('revoke all on function feed_listar(int, timestamptz) from public, anon;')
     expect(sql).toContain('revoke all on function feed_foto_critica(uuid) from public, anon;')
     expect(sql.indexOf('lote_itens jsonb,')).toBeLessThan(sql.indexOf('foto_item uuid,'))
+  })
+})
+
+describe('foto da crítica no card de lote (migration 0044)', () => {
+  const como = async <T,>(uid: string, fn: () => Promise<T>): Promise<T> => {
+    await db.query(`select set_config('app.uid','${uid}',false)`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const admin = async (sql: string) => {
+    await db.query(`reset role`)
+    try {
+      await db.exec(sql)
+    } finally {
+      await db.query(`set role authenticated`)
+    }
+  }
+  const comprado = async (titulo: string) =>
+    (await db.query<{ id: string }>(`select item_salvar(null, $1::jsonb, '{}') id`, [JSON.stringify({ titulo, tipo: 'hq', estado: 'comprado', prioridade: 0 })])).rows[0].id
+  const caminho = (item: string) => `${U}/${item}-resenha-1734000000000.webp`
+  type VolumeJson = { item_id: string; foto_versao: string | null; foto_spoiler: boolean }
+  const volumesDoCard = async () => {
+    const card = (await db.query<{ lote_itens: VolumeJson[] | null }>(`select lote_itens from feed_listar() where lote_id is not null`)).rows[0]
+    return new Map((card?.lote_itens ?? []).map((v) => [v.item_id, v]))
+  }
+
+  let comFoto = ''
+  let semFoto = ''
+  let spoiler = ''
+  let privada = ''
+
+  beforeAll(async () => {
+    await admin(`
+      delete from notificacoes; delete from amizades; delete from itens; delete from series; delete from perfis;
+      insert into perfis(user_id, apelido) values ('${U}', 'ana'), ('${OUTRO}', 'beto');
+    `)
+    const idBeto = await como(OUTRO, async () => (await db.query<{ id: string }>(`select amizade_solicitar('ana') id`)).rows[0].id)
+    await db.query(`select amizade_responder($1, true)`, [idBeto])
+    await db.query(`select feed_configurar(true)`)
+    ;[comFoto, semFoto, spoiler, privada] = [await comprado('Lote Foto'), await comprado('Lote Sem'), await comprado('Lote Spoiler'), await comprado('Lote Privada')]
+    await db.query(`select itens_marcar_lidos_lote(null, $1::jsonb)`, [
+      JSON.stringify([
+        { item_id: comFoto, critica: 'Bonito' },
+        { item_id: semFoto },
+        { item_id: spoiler, critica: 'Morre', critica_spoiler: true },
+        { item_id: privada, critica: 'Meu' },
+      ]),
+    ])
+    await db.query(`update itens set critica_privada = true where id = $1`, [privada])
+    for (const id of [comFoto, spoiler, privada]) await db.query(`update itens set critica_foto = $1 where id = $2`, [caminho(id), id])
+  })
+
+  it('cada volume do card traz a foto dele (ou nada), e o post de lote não usa a foto do post comum', async () => {
+    const vols = await volumesDoCard()
+    expect(vols.size).toBe(4)
+    expect(vols.get(comFoto)).toMatchObject({ foto_versao: `${comFoto}-resenha-1734000000000.webp`, foto_spoiler: false })
+    expect(vols.get(semFoto)).toMatchObject({ foto_versao: null, foto_spoiler: false })
+    expect(vols.get(spoiler)).toMatchObject({ foto_spoiler: true })
+    const post = (await db.query<Record<string, unknown>>(`select foto_item from feed_listar() where lote_id is not null`)).rows[0]
+    expect(post.foto_item).toBeNull()
+  })
+
+  it('para o amigo: crítica privada esconde a foto do volume; a rota libera os outros', async () => {
+    await como(OUTRO, async () => {
+      const vols = await volumesDoCard()
+      expect(vols.get(privada)?.foto_versao).toBeNull()
+      expect(vols.get(comFoto)?.foto_versao).toBeTruthy()
+      expect((await db.query<{ f: string | null }>(`select feed_foto_critica($1) f`, [comFoto])).rows[0].f).toBe(caminho(comFoto))
+      expect((await db.query<{ f: string | null }>(`select feed_foto_critica($1) f`, [privada])).rows[0].f).toBeNull()
+    })
   })
 })

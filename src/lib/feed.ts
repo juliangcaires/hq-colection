@@ -25,6 +25,9 @@ export type VolumeDoLoteNoFeed = {
   nota: number | null
   critica: string | null
   criticaSpoiler: boolean
+  /** Foto da crítica do volume (0044): nome do arquivo (versão) e se é spoiler. Null sem foto visível. */
+  fotoVersao: string | null
+  fotoSpoiler: boolean
 }
 
 export type PostDoFeed = {
@@ -135,6 +138,8 @@ function lerLoteItens(bruto: unknown): VolumeDoLoteNoFeed[] | null {
       nota: num(r.nota),
       critica: (r.critica as string | null) ?? null,
       criticaSpoiler: r.critica_spoiler === true,
+      fotoVersao: typeof r.foto_versao === 'string' ? r.foto_versao : null,
+      fotoSpoiler: r.foto_spoiler === true,
     })
   }
   return lista

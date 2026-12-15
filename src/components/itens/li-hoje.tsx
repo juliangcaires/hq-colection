@@ -32,6 +32,8 @@ import {
   type VolumeDoLote,
 } from '@/lib/leitura-lote'
 import { desembrulhar } from '@/lib/resultado'
+import { CampoFotoDaCritica, type FotoNova } from '@/components/itens/campo-foto-da-critica'
+import { enviarFotoDaCritica } from '@/lib/foto-critica-envio'
 import { cn } from '@/lib/utils'
 
 const ATRASO_BUSCA_MS = 300
@@ -47,8 +49,9 @@ function Capa({ url, className }: { url: string | null; className?: string }) {
 
 /**
  * "Li hoje": o atalho para registrar várias leituras de uma vez, de séries e títulos diferentes. Dois passos num modal:
- * (1) escolher os volumes (com busca); (2) passo a passo com nota e crítica de cada um, uma data só para o lote.
- * Nada é gravado até "Concluir" (uma ação só, tudo ou nada); fechar antes descarta tudo.
+ * (1) escolher os volumes (com busca); (2) passo a passo com nota, crítica e foto (0043) de cada um, uma data só para o
+ * lote. Nada é gravado até "Concluir" (uma ação só, tudo ou nada); fechar antes descarta tudo. As fotos vão depois das
+ * leituras gravadas: se alguma falhar, as leituras ficam e a tela diz quais fotos não foram.
  */
 export function LiHoje({ className }: { className?: string }) {
   const router = useRouter()
@@ -65,6 +68,7 @@ export function LiHoje({ className }: { className?: string }) {
   const [hoje, setHoje] = useState('')
   const [indice, setIndice] = useState(0)
   const [avaliacoes, setAvaliacoes] = useState<Record<string, AvaliacaoDoVolume>>({})
+  const [fotos, setFotos] = useState<Record<string, FotoNova>>({})
   const [confirmandoSair, setConfirmandoSair] = useState(false)
   const [gravando, startGravacao] = useTransition()
   const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -96,6 +100,7 @@ export function LiHoje({ className }: { className?: string }) {
     setTermo('')
     setSelecionados([])
     setAvaliacoes({})
+    descartarFotos()
     setIndice(0)
     setAberto(true)
     void buscar('')
@@ -108,15 +113,34 @@ export function LiHoje({ className }: { className?: string }) {
     setConfirmandoSair(false)
     setSelecionados([])
     setAvaliacoes({})
+    descartarFotos()
     setResultados([])
     setTermo('')
     setIndice(0)
     setEtapa('selecionar')
   }
 
-  /** Fechar no meio descarta o lote: com nota ou crítica já digitada, pergunta antes. */
+  function descartarFotos() {
+    setFotos((atuais) => {
+      for (const f of Object.values(atuais)) URL.revokeObjectURL(f.url)
+      return {}
+    })
+  }
+
+  function mudarFoto(id: string, foto: FotoNova | null) {
+    setFotos((prev) => {
+      if (prev[id]) URL.revokeObjectURL(prev[id].url)
+      const proximo = { ...prev }
+      if (foto) proximo[id] = foto
+      else delete proximo[id]
+      return proximo
+    })
+  }
+
+  /** Fechar no meio descarta o lote: com nota, crítica ou foto já escolhida, pergunta antes. */
   function pedirParaFechar() {
-    if (etapa === 'avaliar' && temAvaliacaoDigitada(avaliacoes, selecionados.map((v) => v.id))) {
+    const ids = selecionados.map((v) => v.id)
+    if (etapa === 'avaliar' && (temAvaliacaoDigitada(avaliacoes, ids) || ids.some((id) => fotos[id]))) {
       setConfirmandoSair(true)
       return
     }
@@ -151,7 +175,7 @@ export function LiHoje({ className }: { className?: string }) {
     setAvaliacoes((prev) => ({ ...prev, [id]: { ...(prev[id] ?? avaliacaoVazia()), ...parte } }))
   }
 
-  function concluir(avs: Record<string, AvaliacaoDoVolume>) {
+  function concluir(avs: Record<string, AvaliacaoDoVolume>, fts: Record<string, FotoNova> = fotos) {
     if (!dataOk) {
       toast.error('Confira a data da leitura')
       return
@@ -161,7 +185,17 @@ export function LiHoje({ className }: { className?: string }) {
         const r = desembrulhar(
           await registrarLeiturasEmLote({ data, itens: montarItensDoLote(selecionados.map((v) => v.id), avs) })
         )
-        toast.success(mensagemDeConclusao(r.marcados))
+        // Leituras gravadas; agora as fotos, uma de cada vez (cada uma já reduzida no navegador).
+        const falharam: string[] = []
+        for (const v of selecionados) {
+          const foto = fts[v.id]
+          if (foto && (await enviarFotoDaCritica(v.id, foto))) falharam.push(rotuloDoVolume(v))
+        }
+        if (falharam.length > 0) {
+          toast.error(
+            `${mensagemDeConclusao(r.marcados)}, mas ${falharam.length === 1 ? 'a foto de' : 'as fotos de'} ${falharam.join(', ')} não ${falharam.length === 1 ? 'foi enviada' : 'foram enviadas'}. Anexe de novo na página do item.`
+          )
+        } else toast.success(mensagemDeConclusao(r.marcados))
         fecharTudo()
         router.refresh()
       } catch (e) {
@@ -180,7 +214,11 @@ export function LiHoje({ className }: { className?: string }) {
     if (!atual) return
     const limpas = { ...avaliacoes, [atual.id]: avaliacaoVazia() }
     setAvaliacoes(limpas)
-    if (ehUltimoPasso(indice, total)) concluir(limpas)
+    // "Pular" tira também a foto deste volume.
+    const semEsta = { ...fotos }
+    delete semEsta[atual.id]
+    mudarFoto(atual.id, null)
+    if (ehUltimoPasso(indice, total)) concluir(limpas, semEsta)
     else setIndice((i) => proximoPasso(i, total))
   }
 
@@ -201,7 +239,7 @@ export function LiHoje({ className }: { className?: string }) {
               <DialogHeader>
                 <DialogTitle>Descartar as avaliações?</DialogTitle>
                 <DialogDescription>
-                  Nada foi salvo ainda. Se fechar agora, as notas e críticas que você digitou se perdem e nenhum volume é marcado como lido.
+                  Nada foi salvo ainda. Se fechar agora, as notas, críticas e fotos que você escolheu se perdem e nenhum volume é marcado como lido.
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
@@ -218,7 +256,7 @@ export function LiHoje({ className }: { className?: string }) {
               <DialogHeader>
                 <DialogTitle>Li mais de uma coisa hoje</DialogTitle>
                 <DialogDescription>
-                  Marque os volumes que você leu, de qualquer série. Depois dá nota e crítica a cada um, em sequência.
+                  Marque os volumes que você leu, de qualquer série. Depois dá nota, crítica e foto a cada um, em sequência.
                 </DialogDescription>
               </DialogHeader>
 
@@ -298,7 +336,7 @@ export function LiHoje({ className }: { className?: string }) {
                       {indicadorDePasso(indice, total)}
                     </span>
                   </DialogTitle>
-                  <DialogDescription className="sr-only">Nota e crítica são opcionais. Nada é salvo até concluir.</DialogDescription>
+                  <DialogDescription className="sr-only">Nota, crítica e foto são opcionais. Nada é salvo até concluir.</DialogDescription>
                 </DialogHeader>
 
                 <div className="flex gap-3">
@@ -332,6 +370,16 @@ export function LiHoje({ className }: { className?: string }) {
                     Contém spoiler
                   </label>
                 </div>
+
+                <CampoFotoDaCritica
+                  key={atual.id}
+                  fotoAtual={null}
+                  nova={fotos[atual.id] ?? null}
+                  removida={false}
+                  desabilitado={gravando}
+                  onNova={(f) => mudarFoto(atual.id, f)}
+                  onRemover={() => mudarFoto(atual.id, null)}
+                />
 
                 {ultimo && (
                   <div className="flex flex-col gap-1.5">
