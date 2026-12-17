@@ -71,7 +71,7 @@ describe('sugerirQuaseCasamentos', () => {
 describe('notas dos amigos em outras edições (0042)', () => {
   const av = (apelido: string, itemId: string, nota: number | null = 4): AvaliacaoDeAmigo => ({
     itemId, apelido, nome: null, avatarUrl: null, nota, critica: null, criticaSpoiler: false, lidoEm: null,
-    casouPor: 'nome', interagivel: true, curtidas: 0, curti: false, comentarios: 0,
+    casouPor: 'nome', interagivel: true, curtidas: 0, curti: false, reacoes: { contagens: {}, minha: null }, comentarios: 0,
   })
   it('uma linha por amigo: a do volume vence; amigo só de outra edição entra marcado como "outra edição sua"', () => {
     const r = juntarAmigosDasEdicoes([av('ana', 'a1', 5)], [[av('ana', 'a2', 2), av('beto', 'b1')], [av('beto', 'b2'), av('caio', 'c1')]])

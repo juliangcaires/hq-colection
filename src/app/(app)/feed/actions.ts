@@ -9,6 +9,7 @@ import { lancarErroRpc } from '@/lib/rpc'
 import { limiteComentarios } from '@/lib/limite-taxa'
 import { agendarPush } from '@/lib/push-servidor'
 import { comentarioSchema } from '@/lib/comentario'
+import { carregarQuemReagiu, reacaoSchema } from '@/lib/reacoes'
 import { carregarComentarios, carregarFeed, TAMANHO_PAGINA_FEED } from '@/lib/feed'
 
 const idSchema = z.string().uuid()
@@ -36,16 +37,29 @@ export async function definirFeedAtivo(ativo: boolean) {
   return executar(() => definirFeedAtivoImpl(ativo))
 }
 
-async function alternarCurtidaImpl(item: string, curtir: boolean) {
+/** Grava ou troca a reação (0046); `null` remove. */
+async function reagirImpl(item: string, reacao: string | null) {
   const id = idSchema.parse(item)
+  const chave = reacaoSchema.nullable().parse(reacao)
   const { supabase, userId } = await contexto()
-  const { error } = await supabase.rpc(curtir ? 'feed_curtir' : 'feed_descurtir', { p_item: id })
+  const { error } = chave
+    ? await supabase.rpc('feed_reagir', { p_item: id, p_reacao: chave })
+    : await supabase.rpc('feed_descurtir', { p_item: id })
   if (error) lancarErroRpc(error)
-  // O banco já criou (ou não) o aviso; o push só sai se ele existe e é novo. Nunca derruba a curtida.
-  if (curtir) await agendarPush({ autorId: userId, tipos: ['curtida'], itemId: id })
+  // O banco já criou (ou não) o aviso; o push só sai se ele existe e é novo (trocar não cria). Nunca derruba a reação.
+  if (chave) await agendarPush({ autorId: userId, tipos: ['curtida'], itemId: id })
 }
-export async function alternarCurtida(item: string, curtir: boolean) {
-  return executar(() => alternarCurtidaImpl(item, curtir))
+export async function reagir(item: string, reacao: string | null) {
+  return executar(() => reagirImpl(item, reacao))
+}
+
+async function listarReacoesImpl(item: string) {
+  const id = idSchema.parse(item)
+  const { supabase } = await contexto()
+  return carregarQuemReagiu(supabase, 'feed', id)
+}
+export async function listarReacoes(item: string) {
+  return executar(() => listarReacoesImpl(item))
 }
 
 async function comentarImpl(item: string, texto: string) {

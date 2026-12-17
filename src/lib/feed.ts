@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { urlPublicaDeCapa } from '@/lib/supabase/capas'
 import { ARQUIVO_DE_CAPA, rotuloDeVolume } from '@/lib/vitrine'
 import type { TipoObra } from '@/lib/types'
+import { carregarReacoes, type ReacoesDoAlvo } from '@/lib/reacoes'
 
 /**
  * Feed de amigos (migration 0018). Só chama as funções `feed_*` do banco, que decidem quem vê o quê;
@@ -53,6 +54,8 @@ export type PostDoFeed = {
   qtd: number
   curtidas: number
   curti: boolean
+  /** Por reação (0046); `curtidas`/`curti` são o total e "reagi". */
+  reacoes: ReacoesDoAlvo
   comentarios: number
   /** Post de releitura (0025): "releu X" em vez de "leu X". */
   releitura: boolean
@@ -153,7 +156,9 @@ export function ehPostDeLote(post: Pick<PostDoFeed, 'loteItens'>): post is Pick<
 export async function carregarFeed(supabase: Cliente, antes: string | null = null, limite = TAMANHO_PAGINA_FEED): Promise<PostDoFeed[]> {
   const { data, error } = await supabase.rpc('feed_listar', { p_limite: limite, p_antes: antes })
   if (error) throw new Error(error.message)
-  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+  const linhas = (data ?? []) as Record<string, unknown>[]
+  const reacoesDe = await carregarReacoes(supabase, 'feed', linhas.map((r) => String(r.item_id)))
+  return linhas.map((r) => ({
     itemId: String(r.item_id),
     apelido: (r.apelido as string | null) ?? null,
     nome: (r.nome_exibicao as string | null) ?? null,
@@ -172,6 +177,7 @@ export async function carregarFeed(supabase: Cliente, antes: string | null = nul
     qtd: Number(r.qtd ?? 1),
     curtidas: Number(r.curtidas ?? 0),
     curti: r.curti === true,
+    reacoes: reacoesDe(String(r.item_id), Number(r.curtidas ?? 0), r.curti === true),
     comentarios: Number(r.comentarios ?? 0),
     releitura: r.releitura === true,
     leituraId: (r.leitura_id as string | null) ?? null,

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { carregarReacoes, SEM_REACOES, type ReacoesDoAlvo } from '@/lib/reacoes'
 
 /**
  * Notas e críticas dos amigos para a mesma obra/série (migration 0019). Só chama `obra_amigos` e `serie_amigos`,
@@ -27,6 +28,8 @@ export type AvaliacaoDeAmigo = {
   interagivel: boolean
   curtidas: number
   curti: boolean
+  /** Por reação (0046). */
+  reacoes: ReacoesDoAlvo
   comentarios: number
 }
 
@@ -68,7 +71,9 @@ export async function carregarObraAmigos(supabase: Cliente, obraChave: string | 
   if (!obraChave && !isbn) return []
   const { data, error } = await supabase.rpc('obra_amigos', { p_obra_chave: obraChave ?? '', p_isbn: isbn || null })
   if (error) throw new Error(error.message)
-  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+  const linhas = (data ?? []) as Record<string, unknown>[]
+  const reacoesDe = await carregarReacoes(supabase, 'feed', linhas.filter((r) => r.interagivel === true).map((r) => String(r.item_id)))
+  return linhas.map((r) => ({
     itemId: String(r.item_id),
     apelido: (r.apelido as string | null) ?? null,
     nome: (r.nome_exibicao as string | null) ?? null,
@@ -81,6 +86,7 @@ export async function carregarObraAmigos(supabase: Cliente, obraChave: string | 
     interagivel: r.interagivel === true,
     curtidas: Number(r.curtidas ?? 0),
     curti: r.curti === true,
+    reacoes: reacoesDe(String(r.item_id), Number(r.curtidas ?? 0), r.curti === true),
     comentarios: Number(r.comentarios ?? 0),
   }))
 }
@@ -137,6 +143,7 @@ export async function carregarSerieAmigos(supabase: Cliente, serieChave: string 
     interagivel: false,
     curtidas: 0,
     curti: false,
+    reacoes: SEM_REACOES,
     comentarios: 0,
   }))
 }

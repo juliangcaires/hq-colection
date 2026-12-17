@@ -14,7 +14,7 @@ import { urlDaFotoDoFeed } from '@/lib/foto-critica'
 import { avaliacaoDoPost, ehPostDeLote, tempoRelativo, tituloDoPost, urlDeCapaDoFeed, type PostDoFeed } from '@/lib/feed'
 import { formatarNota } from '@/lib/nota'
 
-/** Um "leu X" do feed: quem leu, capa, nota, crítica, curtir e comentar. Todo texto vai como texto puro. */
+/** Um "leu X" do feed: quem leu, capa, nota, crítica, reagir e comentar. Todo texto vai como texto puro. */
 export function PostDoFeed({ post, onOcultar }: { post: PostDoFeed; onOcultar?: (post: PostDoFeed) => Promise<void> }) {
   const [pendente, startTransition] = useTransition()
 
@@ -85,7 +85,7 @@ export function PostDoFeed({ post, onOcultar }: { post: PostDoFeed; onOcultar?: 
 
       {!lote && foto && <FotoDaCritica src={foto} spoiler={post.fotoSpoiler} proprio={post.proprio} />}
 
-      <InteracaoDoItem itemId={post.itemId} curti={post.curti} curtidas={post.curtidas} comentarios={post.comentarios} />
+      <InteracaoDoItem itemId={post.itemId} reacoes={post.reacoes} comentarios={post.comentarios} />
     </article>
   )
 }

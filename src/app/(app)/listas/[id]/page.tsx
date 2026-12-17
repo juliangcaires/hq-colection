@@ -66,8 +66,8 @@ export default async function ListaPage({ params }: { params: Promise<{ id: stri
 
       {lista.proprio && <AdicionarItem listaId={lista.id} cheia={itens.length >= MAX_ITENS_DA_LISTA} />}
 
-      <section aria-label="Curtidas e comentários" className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
-        <InteracaoDaLista listaId={lista.id} curti={lista.curti} curtidas={lista.curtidas} comentarios={lista.comentarios} />
+      <section aria-label="Reações e comentários" className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+        <InteracaoDaLista listaId={lista.id} reacoes={lista.reacoes} comentarios={lista.comentarios} />
       </section>
 
       {lista.proprio && (

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { tituloDoPost } from '@/lib/feed'
+import { reacaoDe } from '@/lib/reacoes'
 
 /**
  * Notificações do app (migration 0033). Só chama as funções `notificacoes_*` do banco, que devolvem ids e nomes:
@@ -32,6 +33,8 @@ export type Notificacao = {
   lida: boolean
   /** Volumes do card de lote do "Li hoje" a que o aviso se refere (0035) ou, em `leitura` (0045), lidos pelo amigo no dia; nulo quando é um só. */
   loteQtd: number | null
+  /** Reação do aviso de `curtida` (0046); nula nos outros tipos. */
+  reacao: string | null
 }
 
 export async function carregarNotificacoes(supabase: Cliente, antes: string | null = null, limite = TAMANHO_PAGINA_NOTIFICACOES): Promise<Notificacao[]> {
@@ -49,6 +52,7 @@ export async function carregarNotificacoes(supabase: Cliente, antes: string | nu
     criadoEm: String(r.criado_em),
     lida: r.lida === true,
     loteQtd: r.lote_qtd === null || r.lote_qtd === undefined ? null : Number(r.lote_qtd),
+    reacao: (r.reacao as string | null) ?? null,
   }))
 }
 
@@ -78,8 +82,12 @@ export function textoDaNotificacao(n: Notificacao): string {
   switch (n.tipo) {
     case 'leitura':
       return obra ? `${quem} leu ${obra}` : `${quem} leu algo novo`
-    case 'curtida':
-      return obra ? `${quem} curtiu sua leitura de ${obra}` : `${quem} curtiu sua leitura`
+    case 'curtida': {
+      const reagiu = `${quem} reagiu com ${reacaoDe(n.reacao).emoji}`
+      if (!obra) return `${reagiu} à sua leitura`
+      // "a 5 volumes" não diz de quem: no card de lote a frase cita a leitura.
+      return n.loteQtd && n.loteQtd > 1 ? `${reagiu} à sua leitura de ${obra}` : `${reagiu} a ${obra}`
+    }
     case 'comentario':
       return obra ? `${quem} comentou na sua leitura de ${obra}` : `${quem} comentou na sua leitura`
     case 'amizade_pedido':

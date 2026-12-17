@@ -69,7 +69,9 @@ describe('preferenciaPermite', () => {
 
 describe('conteudoDoPush (sem spoiler)', () => {
   it('só quem fez e o quê; nunca crítica, nota ou texto', () => {
-    expect(conteudoDoPush('curtida', 'Beto', 't')).toEqual({ titulo: 'Minha Coleção', corpo: 'Beto curtiu sua leitura', url: '/feed', tag: 't' })
+    expect(conteudoDoPush('curtida', 'Beto', 't')).toEqual({ titulo: 'Minha Coleção', corpo: 'Beto reagiu com ❤️ à sua leitura', url: '/feed', tag: 't' })
+    // A reação vai no texto; a obra não.
+    expect(conteudoDoPush('curtida', 'Beto', 't', 'fogo')?.corpo).toBe('Beto reagiu com 🔥 à sua leitura')
     expect(conteudoDoPush('comentario', 'Ana', 't')?.corpo).toBe('Ana comentou na sua leitura')
     expect(conteudoDoPush('amizade_pedido', 'Carla', 't')).toMatchObject({ corpo: 'Carla enviou um pedido de amizade', url: '/amigos' })
     expect(conteudoDoPush('amizade_aceita', null, 't')?.corpo).toBe('Alguém aceitou seu pedido de amizade')
@@ -90,7 +92,7 @@ describe('avisarPorPush', () => {
     expect(wp.sendNotification).toHaveBeenCalledTimes(2)
     const [assinatura, payload, opcoes] = wp.sendNotification.mock.calls[0]
     expect(assinatura).toEqual({ endpoint: 'https://fcm.googleapis.com/fcm/send/1', keys: { p256dh: 'k1', auth: 's1' } })
-    expect(JSON.parse(payload)).toMatchObject({ corpo: 'Beto curtiu sua leitura', url: '/feed' })
+    expect(JSON.parse(payload)).toMatchObject({ corpo: 'Beto reagiu com ❤️ à sua leitura', url: '/feed' })
     expect(opcoes).toMatchObject({ vapidDetails: VAPID, urgency: 'normal' })
   })
 
