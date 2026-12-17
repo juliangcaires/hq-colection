@@ -44,7 +44,7 @@ export function AmigosDaObra({ avaliacoes, rotulo }: { avaliacoes: AvaliacaoDeAm
             </div>
             {a.critica && <CriticaSpoiler texto={a.critica} spoiler={a.criticaSpoiler} />}
             {a.itemId && a.interagivel && (
-              <InteracaoDoItem itemId={a.itemId} curti={a.curti} curtidas={a.curtidas} comentarios={a.comentarios} />
+              <InteracaoDoItem itemId={a.itemId} reacoes={a.reacoes} comentarios={a.comentarios} />
             )}
           </li>
         ))}

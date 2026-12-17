@@ -30,7 +30,7 @@ beforeAll(async () => {
     create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
     create role authenticated; create role anon;
   `)
-  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed', '0045_notificacao_amigo_leu']) {
+  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed', '0045_notificacao_amigo_leu', '0046_reacoes']) {
     await db.exec(readFileSync(path.join(PASTA, `${f}.sql`), 'utf8'))
   }
   await db.exec(`
@@ -4667,7 +4667,7 @@ describe('notificações (migration 0033)', () => {
     expect(await total()).toBe(1)
     expect(n).toMatchObject({ autor_apelido: 'beto', autor_nome: 'Beto', titulo: 'Curtida', lida: false })
     // Só ids e nomes: nenhuma coluna de nota, crítica ou texto.
-    expect(Object.keys(n).sort()).toEqual(['autor_apelido', 'autor_nome', 'criado_em', 'id', 'item_id', 'lida', 'lote_qtd', 'numero_volume', 'serie_nome', 'tipo', 'titulo'])
+    expect(Object.keys(n).sort()).toEqual(['autor_apelido', 'autor_nome', 'criado_em', 'id', 'item_id', 'lida', 'lote_qtd', 'numero_volume', 'reacao', 'serie_nome', 'tipo', 'titulo'])
     // Descurtir remove a não lida; curtir de novo cria outra (uma só).
     await como(OUTRO, () => db.query(`select feed_descurtir($1)`, [id]))
     expect(await total()).toBe(0)
@@ -6006,4 +6006,185 @@ describe('aviso "amigo leu algo" (migration 0045)', () => {
     })
     expect((await db.query<{ tipo: string }>(`select tipo from notificacoes_listar() where tipo = 'comentario'`)).rows).toHaveLength(2)
   })
+})
+
+describe('reações (migration 0046)', () => {
+  // Ana (U) é dona do post e da lista; Beto e Dani são amigos dela (não entre si); Caio é desconhecido.
+  const CAIO = '88888888-8888-8888-8888-888888888888'
+  const DANI = '66666666-6666-6666-6666-666666666666'
+  const como = async <T,>(uid: string, fn: () => Promise<T>): Promise<T> => {
+    await db.query(`select set_config('app.uid','${uid}',false)`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const admin = async (sql: string) => {
+    await db.query(`reset role`)
+    try {
+      return (await db.exec(sql)).at(-1)!.rows as Record<string, unknown>[]
+    } finally {
+      await db.query(`set role authenticated`)
+    }
+  }
+  const lido = async (titulo: string) =>
+    (await db.query<{ id: string }>(`select item_salvar(null, $1::jsonb, '{}') id`, [JSON.stringify({ titulo, tipo: 'hq', estado: 'lido', prioridade: 0 })])).rows[0].id
+  const reagir = (uid: string, item: string, reacao: string) => como(uid, () => db.query(`select feed_reagir($1, $2)`, [item, reacao]))
+  const resumo = async (uid: string, item: string) =>
+    como(uid, async () => (await db.query<{ reacao: string; qtd: number; minha: boolean }>(`select reacao, qtd, minha from feed_reacoes_resumo($1) order by reacao`, [[item]])).rows)
+  const quem = async (uid: string, item: string) =>
+    como(uid, async () => (await db.query<{ apelido: string; reacao: string; meu: boolean }>(`select apelido, reacao, meu from feed_reacoes_listar($1) order by apelido`, [item])).rows)
+  const avisos = async () => (await db.query<{ reacao: string | null; lida: boolean; autor_apelido: string }>(`select reacao, lida, autor_apelido from notificacoes_listar() where tipo = 'curtida'`)).rows
+  const linhasDeAviso = () => admin(`select id, reacao, lida_em, push_enviado_em from notificacoes where tipo = 'curtida'`)
+  const limpar = () => admin(`delete from itens; delete from series; delete from notificacoes`)
+
+  beforeAll(async () => {
+    await admin(`
+      insert into auth.users values ('${CAIO}'), ('${DANI}') on conflict do nothing;
+      delete from notificacoes; delete from amizades; delete from listas; delete from itens; delete from series; delete from perfis;
+      insert into perfis(user_id, apelido, nome_exibicao) values ('${U}', 'ana', 'Ana'), ('${OUTRO}', 'beto', 'Beto'), ('${CAIO}', 'caio', 'Caio'), ('${DANI}', 'dani', 'Dani');
+    `)
+    for (const amigo of [OUTRO, DANI]) {
+      const id = await como(amigo, async () => (await db.query<{ id: string }>(`select amizade_solicitar('ana') id`)).rows[0].id)
+      await db.query(`select amizade_responder($1, true)`, [id])
+    }
+    await db.query(`select feed_configurar(true)`)
+    await limpar()
+  })
+
+  it('uma reação por pessoa: reagir de novo troca; descurtir remove', async () => {
+    await limpar()
+    const id = await lido('Uma só')
+    await reagir(OUTRO, id, 'fogo')
+    await reagir(OUTRO, id, 'riso')
+    expect(await resumo(OUTRO, id)).toEqual([{ reacao: 'riso', qtd: 1, minha: true }])
+    await como(OUTRO, () => db.query(`select feed_descurtir($1)`, [id]))
+    expect(await resumo(OUTRO, id)).toEqual([])
+    for (const r of ['coracao', 'fogo', 'riso', 'surpresa', 'triste', 'pow', 'palmas']) await reagir(OUTRO, id, r)
+    expect(await resumo(U, id)).toEqual([{ reacao: 'palmas', qtd: 1, minha: false }])
+    await expect(reagir(OUTRO, id, 'coco')).rejects.toThrow('valor_invalido')
+    await expect(admin(`update feed_curtidas set reacao = 'coco'`)).rejects.toThrow('feed_curtidas_reacao_check')
+  })
+
+  it('o app antigo (feed_curtir) grava coração e não troca uma reação que já existe', async () => {
+    await limpar()
+    const id = await lido('Antigo')
+    await como(OUTRO, () => db.query(`select feed_curtir($1)`, [id]))
+    expect(await resumo(OUTRO, id)).toEqual([{ reacao: 'coracao', qtd: 1, minha: true }])
+    await reagir(OUTRO, id, 'pow')
+    await como(OUTRO, () => db.query(`select feed_curtir($1)`, [id]))
+    expect(await resumo(OUTRO, id)).toEqual([{ reacao: 'pow', qtd: 1, minha: true }])
+    const feed = await como(OUTRO, async () => (await db.query<{ curtidas: number; curti: boolean }>(`select curtidas, curti from feed_listar()`)).rows)
+    expect(feed).toEqual([{ curtidas: 1, curti: true }])
+  })
+
+  it('visibilidade: cada um só vê o autor que pode ver; desconhecido não vê nem reage', async () => {
+    await limpar()
+    const id = await lido('Visível')
+    await reagir(OUTRO, id, 'fogo')
+    await reagir(DANI, id, 'palmas')
+    await reagir(U, id, 'fogo')
+    expect((await quem(U, id)).map((q) => [q.apelido, q.reacao])).toEqual([['ana', 'fogo'], ['beto', 'fogo'], ['dani', 'palmas']])
+    // Beto não é amigo de Dani: vê a dona e a si mesmo, nem o nome nem a contagem dela.
+    expect((await quem(OUTRO, id)).map((q) => [q.apelido, q.meu])).toEqual([['ana', false], ['beto', true]])
+    expect(await resumo(OUTRO, id)).toEqual([{ reacao: 'fogo', qtd: 2, minha: true }])
+    expect(await quem(CAIO, id)).toEqual([])
+    expect(await resumo(CAIO, id)).toEqual([])
+    await expect(reagir(CAIO, id, 'fogo')).rejects.toThrow('item_nao_encontrado')
+    // Tirou do feed: some para todo mundo.
+    await db.query(`select feed_ocultar($1, true)`, [id])
+    expect(await quem(OUTRO, id)).toEqual([])
+    await expect(reagir(OUTRO, id, 'riso')).rejects.toThrow('item_nao_encontrado')
+  })
+
+  it('aviso guarda a reação; trocar atualiza o não lido sem criar outro nem liberar novo push; remover desfaz', async () => {
+    await limpar()
+    const id = await lido('Aviso')
+    await reagir(OUTRO, id, 'fogo')
+    expect(await avisos()).toEqual([{ reacao: 'fogo', lida: false, autor_apelido: 'beto' }])
+    await admin(`update notificacoes set push_enviado_em = now() where tipo = 'curtida'`)
+    const [antes] = await linhasDeAviso()
+    await reagir(OUTRO, id, 'palmas')
+    const depois = await linhasDeAviso()
+    expect(depois).toHaveLength(1)
+    expect(depois[0]).toMatchObject({ id: antes.id, reacao: 'palmas', push_enviado_em: antes.push_enviado_em })
+    await como(OUTRO, () => db.query(`select feed_descurtir($1)`, [id]))
+    expect(await linhasDeAviso()).toHaveLength(0)
+
+    // Já lido fica como histórico: trocar (ou remover e reagir de novo) não muda nem cria outro.
+    await reagir(OUTRO, id, 'riso')
+    await db.query(`select notificacoes_marcar_lidas(null)`)
+    await reagir(OUTRO, id, 'triste')
+    await como(OUTRO, () => db.query(`select feed_descurtir($1)`, [id]))
+    await reagir(OUTRO, id, 'pow')
+    expect(await avisos()).toEqual([{ reacao: 'riso', lida: true, autor_apelido: 'beto' }])
+
+    // A própria reação não avisa.
+    await limpar()
+    await reagir(U, await lido('Minha'), 'fogo')
+    expect(await linhasDeAviso()).toHaveLength(0)
+  })
+
+  it('listas: uma por pessoa, trocar, remover, app antigo e visibilidade', async () => {
+    const lista = (await db.query<{ id: string }>(`select lista_salvar(null, 'Top', null, false, null) id`)).rows[0].id
+    const reagirNaLista = (uid: string, r: string) => como(uid, () => db.query(`select lista_reagir($1, $2)`, [lista, r]))
+    const resumoDaLista = (uid: string) =>
+      como(uid, async () => (await db.query(`select reacao, qtd, minha from lista_reacoes_resumo($1) order by reacao`, [[lista]])).rows)
+    const quemNaLista = (uid: string) => como(uid, async () => (await db.query<{ apelido: string }>(`select apelido from lista_reacoes_listar($1) order by apelido`, [lista])).rows.map((r) => r.apelido))
+
+    await como(OUTRO, () => db.query(`select lista_curtir($1)`, [lista]))
+    expect(await resumoDaLista(OUTRO)).toEqual([{ reacao: 'coracao', qtd: 1, minha: true }])
+    await reagirNaLista(OUTRO, 'surpresa')
+    await reagirNaLista(DANI, 'fogo')
+    expect(await resumoDaLista(OUTRO)).toEqual([{ reacao: 'surpresa', qtd: 1, minha: true }])
+    expect(await quemNaLista(U)).toEqual(['beto', 'dani'])
+    expect(await quemNaLista(OUTRO)).toEqual(['beto'])
+    expect(await quemNaLista(CAIO)).toEqual([])
+    expect(await resumoDaLista(CAIO)).toEqual([])
+    await expect(reagirNaLista(CAIO, 'fogo')).rejects.toThrow('lista_nao_encontrada')
+    await expect(reagirNaLista(OUTRO, 'coco')).rejects.toThrow('valor_invalido')
+    await como(OUTRO, () => db.query(`select lista_descurtir($1)`, [lista]))
+    expect(await resumoDaLista(OUTRO)).toEqual([])
+  })
+
+  it('sem login nada é concedido ao anônimo', async () => {
+    const r = await admin(`
+      select bool_or(has_function_privilege('anon', f, 'execute')) as algum
+        from unnest(array['feed_reagir(uuid,text)', 'lista_reagir(uuid,text)', 'feed_reacoes_resumo(uuid[])', 'lista_reacoes_resumo(uuid[])',
+                          'feed_reacoes_listar(uuid)', 'lista_reacoes_listar(uuid)', 'notificacoes_listar(integer,timestamptz)']) f
+    `)
+    expect(r[0].algum).toBe(false)
+  })
+})
+
+describe('reações: backfill das curtidas de antes (0046)', () => {
+  it('curtida de feed e de lista vira coração, e o aviso antigo também', async () => {
+    const velho = new PGlite()
+    await velho.exec(`
+      create schema auth; create table auth.users(id uuid primary key);
+      create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('app.uid', true),'')::uuid $$;
+      create schema storage;
+      create table storage.buckets(id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+      create table storage.objects(bucket_id text, name text);
+      create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
+      create role authenticated; create role anon;
+    `)
+    const arquivos = readdirSync(PASTA).filter((f) => f.endsWith('.sql')).sort()
+    for (const f of arquivos.filter((x) => x < '0046')) await velho.exec(readFileSync(path.join(PASTA, f), 'utf8'))
+    await velho.exec(`
+      insert into auth.users values ('${U}'), ('${OUTRO}');
+      insert into itens(id, user_id, titulo, estado) values ('a0000000-0000-0000-0000-000000000001', '${U}', 'Akira', 'lido');
+      insert into listas(id, user_id, titulo) values ('b0000000-0000-0000-0000-000000000001', '${U}', 'Top');
+      insert into feed_curtidas(item_id, user_id) values ('a0000000-0000-0000-0000-000000000001', '${OUTRO}');
+      insert into lista_curtidas(lista_id, user_id) values ('b0000000-0000-0000-0000-000000000001', '${OUTRO}');
+      delete from notificacoes;
+      insert into notificacoes(user_id, tipo, autor_id, item_id) values ('${U}', 'curtida', '${OUTRO}', 'a0000000-0000-0000-0000-000000000001');
+    `)
+    await velho.exec(readFileSync(path.join(PASTA, arquivos.find((x) => x.startsWith('0046'))!), 'utf8'))
+    for (const tabela of ['feed_curtidas', 'lista_curtidas', 'notificacoes']) {
+      expect((await velho.query(`select reacao from ${tabela}`)).rows).toEqual([{ reacao: 'coracao' }])
+    }
+    await velho.close()
+  }, 60_000)
 })

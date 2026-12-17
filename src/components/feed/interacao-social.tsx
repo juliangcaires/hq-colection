@@ -2,43 +2,43 @@
 
 import { useLayoutEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Heart, MessageCircle, Send, Smile, Trash2 } from 'lucide-react'
+import { MessageCircle, Send, Smile, Trash2 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { Reacoes } from '@/components/feed/reacoes'
 import { EMOJIS_DO_COMENTARIO, inserirNoTexto, tamanhoDoComentario } from '@/lib/comentario'
 import { MAX_COMENTARIO, tempoRelativo, type ComentarioDoFeed } from '@/lib/feed'
+import type { ChaveDeReacao, QuemReagiu, ReacoesDoAlvo } from '@/lib/reacoes'
 import { desembrulhar, type Resultado } from '@/lib/resultado'
 import { cn } from '@/lib/utils'
 
-/** As quatro operações de uma conversa; cada alvo (item do feed, lista) traz as suas Server Actions. */
+/** As operações de uma conversa (reagir e comentar); cada alvo (item do feed, lista) traz as suas Server Actions. */
 export type AcoesDeInteracao = {
-  curtir: (alvo: string, curtir: boolean) => Promise<Resultado<void>>
+  /** Grava ou troca a sua reação; `null` remove. */
+  reagir: (alvo: string, reacao: ChaveDeReacao | null) => Promise<Resultado<void>>
+  listarReacoes: (alvo: string) => Promise<Resultado<QuemReagiu[]>>
   comentar: (alvo: string, texto: string) => Promise<Resultado<void>>
   apagarComentario: (comentario: string) => Promise<Resultado<void>>
   listarComentarios: (alvo: string) => Promise<Resultado<ComentarioDoFeed[]>>
 }
 
 /**
- * Curtir e comentar: botões, contagens e a conversa. Serve ao feed e à lista de amigos da obra (alvo = item, 0018)
+ * Reagir e comentar: botões, contagens e a conversa. Serve ao feed e à lista de amigos da obra (alvo = item, 0018)
  * e às listas curadas (alvo = lista, 0028): só mudam as funções que cada um chama.
  */
 export function InteracaoSocial({
   alvoId: itemId,
   acoes,
-  curti: curtiInicial,
-  curtidas: curtidasIniciais,
+  reacoes,
   comentarios: comentariosIniciais,
 }: {
   alvoId: string
   acoes: AcoesDeInteracao
-  curti: boolean
-  curtidas: number
+  reacoes: ReacoesDoAlvo
   comentarios: number
 }) {
-  const { curtir: alternarCurtida, comentar, apagarComentario, listarComentarios } = acoes
-  const [curti, setCurti] = useState(curtiInicial)
-  const [curtidas, setCurtidas] = useState(curtidasIniciais)
+  const { reagir, listarReacoes, comentar, apagarComentario, listarComentarios } = acoes
   const [totalComentarios, setTotalComentarios] = useState(comentariosIniciais)
   const [aberto, setAberto] = useState(false)
   const [comentarios, setComentarios] = useState<ComentarioDoFeed[] | null>(null)
@@ -68,21 +68,6 @@ export function InteracaoSocial({
     selecao.current = { inicio: r.cursor, fim: r.cursor }
     cursorPendente.current = r.cursor
     setTexto(r.texto)
-  }
-
-  function alternarCurtir() {
-    const proximo = !curti
-    setCurti(proximo)
-    setCurtidas((c) => Math.max(0, c + (proximo ? 1 : -1)))
-    startTransition(async () => {
-      try {
-        desembrulhar(await alternarCurtida(itemId, proximo))
-      } catch (e) {
-        setCurti(!proximo)
-        setCurtidas((c) => Math.max(0, c + (proximo ? -1 : 1)))
-        toast.error(e instanceof Error ? e.message : 'Não foi possível curtir')
-      }
-    })
   }
 
   async function recarregar() {
@@ -137,9 +122,7 @@ export function InteracaoSocial({
   return (
     <>
       <div className="flex items-center gap-1 border-t border-border pt-2">
-        <Button type="button" variant="ghost" size="sm" onClick={alternarCurtir} aria-pressed={curti} aria-label={curti ? 'Descurtir' : 'Curtir'} className={cn(curti && 'text-destructive')}>
-          <Heart className={cn(curti && 'fill-current')} aria-hidden /> {curtidas > 0 ? curtidas : ''}
-        </Button>
+        <Reacoes alvoId={itemId} inicial={reacoes} reagir={reagir} listarReacoes={listarReacoes} />
         <Button type="button" variant="ghost" size="sm" onClick={alternarComentarios} aria-expanded={aberto} aria-label="Comentários">
           <MessageCircle aria-hidden /> {totalComentarios > 0 ? totalComentarios : ''}
         </Button>

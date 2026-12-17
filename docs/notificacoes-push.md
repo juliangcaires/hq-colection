@@ -6,7 +6,7 @@ Pedido de 20/11/2026: avisar no app **e no celular**, **sem e-mail** (não há e
 
 | Evento | Quem é avisado | Texto no app | Texto do push (sem spoiler) |
 |---|---|---|---|
-| Curtida numa leitura do feed | dono da leitura | "Beto curtiu sua leitura de *Obra*" | "Beto curtiu sua leitura" |
+| Reação numa leitura do feed (0046) | dono da leitura | "Beto reagiu com 🔥 a *Obra*" | "Beto reagiu com 🔥 à sua leitura" |
 | Comentário numa leitura do feed | dono da leitura | "Ana comentou na sua leitura de *Obra*" | "Ana comentou na sua leitura" |
 | Pedido de amizade recebido | destinatário | "Carla enviou um pedido de amizade" | igual |
 | Amizade aceita | quem pediu | "Dani aceitou seu pedido de amizade" | igual |
@@ -21,6 +21,8 @@ O texto de amizade é neutro quanto ao gênero de propósito.
    `feed_comentarios` e `amizades`; `feed_curtir`/`feed_comentar`/`amizade_*` não mudaram (o app antigo segue funcionando).
    Regras: a própria ação não notifica; uma curtida por autor + item (curtir de novo depois de lida não duplica); um aviso por
    comentário; descurtir, apagar o comentário ou recusar/cancelar o pedido apaga o aviso **não lido**.
+   A **0046** guarda a reação no aviso (tipo `curtida`): trocar de reação atualiza o aviso **não lido**, sem criar outro nem
+   mandar novo push; remover apaga o não lido.
    Só se lê pelas funções `notificacoes_listar`, `notificacoes_contar_nao_lidas` e `notificacoes_marcar_lidas`
    (curtida/comentário só aparecem enquanto o item ainda está visível no feed e o autor segue sendo amigo).
    `push_assinaturas` (um aparelho por *endpoint*) e `push_preferencias` (interruptores por tipo, padrão ligado) guardam o push.

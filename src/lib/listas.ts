@@ -4,6 +4,7 @@ import { urlPublicaDeCapa } from '@/lib/supabase/capas'
 import { ARQUIVO_DE_CAPA, rotuloDeVolume } from '@/lib/vitrine'
 import type { ComentarioDoFeed } from '@/lib/feed'
 import type { TipoObra } from '@/lib/types'
+import { carregarReacoes, type ReacoesDoAlvo } from '@/lib/reacoes'
 
 /**
  * Listas curadas para amigos (migration 0028). Só chama as funções `lista_*` do banco, que decidem quem vê o quê
@@ -63,7 +64,10 @@ export type ResumoDeLista = DonoDaLista & {
   atualizadaEm: string
 }
 
-export type DetalheDaLista = Omit<ResumoDeLista, 'capa' | 'capaItem'>
+export type DetalheDaLista = Omit<ResumoDeLista, 'capa' | 'capaItem'> & {
+  /** Por reação (0046). */
+  reacoes: ReacoesDoAlvo
+}
 
 export type ItemDaLista = {
   id: string
@@ -90,7 +94,7 @@ function dono(r: Record<string, unknown>): DonoDaLista {
   return { donoId: String(r.dono_id), apelido: texto(r.apelido), nome: texto(r.nome_exibicao), avatarUrl: texto(r.avatar_url), proprio: r.proprio === true }
 }
 
-function detalhe(r: Record<string, unknown>): DetalheDaLista {
+function detalhe(r: Record<string, unknown>): Omit<DetalheDaLista, 'reacoes'> {
   return {
     ...dono(r),
     id: String(r.id),
@@ -118,7 +122,10 @@ export async function carregarLista(supabase: Cliente, id: string): Promise<Deta
   const { data, error } = await supabase.rpc('lista_detalhe', { p_lista: id })
   if (error) throw new Error(error.message)
   const r = ((data ?? []) as Record<string, unknown>[])[0]
-  return r ? detalhe(r) : null
+  if (!r) return null
+  const lista = detalhe(r)
+  const reacoesDe = await carregarReacoes(supabase, 'lista', [lista.id])
+  return { ...lista, reacoes: reacoesDe(lista.id, lista.curtidas, lista.curti) }
 }
 
 export async function carregarItensDaLista(supabase: Cliente, id: string): Promise<ItemDaLista[]> {

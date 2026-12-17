@@ -2,6 +2,7 @@ import 'server-only'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { TipoNotificacao } from '@/lib/notificacoes'
 import { endpointDePushPermitido } from '@/lib/push-endpoint'
+import { reacaoDe } from '@/lib/reacoes'
 
 /**
  * Web Push (migration 0033). Este arquivo é a lógica: quem recebe, o que o aviso diz e o que fazer com cada resposta
@@ -59,14 +60,14 @@ export function preferenciaPermite(prefs: Partial<PreferenciasPush> | null | und
 export type ConteudoDoPush = { titulo: string; corpo: string; url: string; tag: string }
 
 /** Texto do push. Gênero neutro e nada além de quem fez e o quê. */
-export function conteudoDoPush(tipo: string, nomeAutor: string | null, tag: string): ConteudoDoPush | null {
+export function conteudoDoPush(tipo: string, nomeAutor: string | null, tag: string, reacao: string | null = null): ConteudoDoPush | null {
   const quem = nomeAutor?.trim() || 'Alguém'
   const titulo = 'Minha Coleção'
   switch (tipo as TipoNotificacao) {
     case 'leitura':
       return { titulo, corpo: `${quem} leu algo novo`, url: '/feed', tag }
     case 'curtida':
-      return { titulo, corpo: `${quem} curtiu sua leitura`, url: '/feed', tag }
+      return { titulo, corpo: `${quem} reagiu com ${reacaoDe(reacao).emoji} à sua leitura`, url: '/feed', tag }
     case 'comentario':
       return { titulo, corpo: `${quem} comentou na sua leitura`, url: '/feed', tag }
     case 'amizade_pedido':
@@ -83,7 +84,7 @@ export type AssinaturaPush = { id: string; endpoint: string; p256dh: string; aut
 /** Acesso aos dados, no servidor (chave de serviço). Em teste entra um repositório em memória. */
 export type RepositorioPush = {
   /** Marca como "push enviado" e devolve os avisos recentes do autor que ainda não tinham sido processados. */
-  reivindicar(criterio: CriterioDoAviso): Promise<{ id: string; user_id: string; tipo: string }[]>
+  reivindicar(criterio: CriterioDoAviso): Promise<{ id: string; user_id: string; tipo: string; reacao?: string | null }[]>
   preferencias(userId: string): Promise<Partial<PreferenciasPush> | null>
   assinaturas(userId: string): Promise<AssinaturaPush[]>
   nomeDoAutor(autorId: string): Promise<string | null>
@@ -144,7 +145,7 @@ export async function avisarPorPush(
           else await repo.apagarAssinatura(a.id).catch((err) => log('não consegui apagar a assinatura com endpoint não permitido', err))
         }
         if (validas.length === 0) continue
-        const conteudo = conteudoDoPush(aviso.tipo, nome, `${aviso.tipo}:${aviso.id}`)
+        const conteudo = conteudoDoPush(aviso.tipo, nome, `${aviso.tipo}:${aviso.id}`, aviso.reacao)
         if (!conteudo) continue
         const payload = JSON.stringify(conteudo)
         await Promise.all(
@@ -192,9 +193,10 @@ export function repositorioSupabase(servico: Cliente, agora: () => number = Date
         .gte('criado_em', new Date(agora() - JANELA_DO_PUSH_MS).toISOString())
       if (c.itemId) q = q.eq('item_id', c.itemId)
       if (c.refId) q = q.eq('ref_id', c.refId)
-      const { data, error } = await q.select('id, user_id, tipo')
+      // `*`: traz a `reacao` (0046) sem quebrar o push se a coluna ainda não existir.
+      const { data, error } = await q.select('*')
       if (error) throw new Error(error.message)
-      return (data ?? []) as { id: string; user_id: string; tipo: string }[]
+      return (data ?? []) as { id: string; user_id: string; tipo: string; reacao?: string | null }[]
     },
     async preferencias(userId) {
       const { data } = await servico.from('push_preferencias').select('*').eq('user_id', userId).maybeSingle()

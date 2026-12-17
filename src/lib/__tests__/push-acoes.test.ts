@@ -89,37 +89,37 @@ beforeEach(() => {
 })
 afterEach(() => vi.unstubAllEnvs())
 
-describe('curtir (ação do feed)', () => {
+describe('reagir (ação do feed)', () => {
   it('o aviso criado pelo banco vira push para as assinaturas do dono; o mesmo aviso não sai duas vezes', async () => {
-    const { alternarCurtida } = await import('@/app/(app)/feed/actions')
+    const { reagir } = await import('@/app/(app)/feed/actions')
     tabelas.notificacoes = [{ id: 'n1', user_id: DONO, tipo: 'curtida', autor_id: AUTOR, item_id: ITEM, ref_id: null, criado_em: agoraIso(), push_enviado_em: null }]
-    expect(await alternarCurtida(ITEM, true)).toEqual({ ok: true, data: undefined })
-    expect(rpcs[0]).toEqual({ nome: 'feed_curtir', args: { p_item: ITEM } })
+    expect(await reagir(ITEM, 'coracao')).toEqual({ ok: true, data: undefined })
+    expect(rpcs[0]).toEqual({ nome: 'feed_reagir', args: { p_item: ITEM, p_reacao: 'coracao' } })
     expect(sendNotification).toHaveBeenCalledTimes(2)
     const [sub, payload, opcoes] = sendNotification.mock.calls[0]
     expect(sub.endpoint).toMatch(/^https:\/\/fcm\.googleapis\.com\/fcm\/send\//)
-    expect(JSON.parse(payload)).toMatchObject({ corpo: 'Beto curtiu sua leitura', url: '/feed' })
+    expect(JSON.parse(payload)).toMatchObject({ corpo: 'Beto reagiu com ❤️ à sua leitura', url: '/feed' })
     expect(opcoes.vapidDetails).toEqual({ subject: 'mailto:dono@exemplo.com', publicKey: 'PUB', privateKey: 'PRIV' })
     expect(tabelas.notificacoes[0].push_enviado_em).toBeTruthy()
     // Curtir de novo (aviso já processado): nenhum push novo.
     sendNotification.mockClear()
-    await alternarCurtida(ITEM, true)
+    await reagir(ITEM, 'coracao')
     expect(sendNotification).not.toHaveBeenCalled()
   })
 
   it('descurtir não envia; a própria curtida (sem aviso no banco) não envia', async () => {
-    const { alternarCurtida } = await import('@/app/(app)/feed/actions')
+    const { reagir } = await import('@/app/(app)/feed/actions')
     const outro = '66666666-6666-4666-8666-666666666666'
     tabelas.notificacoes = [{ id: 'n1', user_id: DONO, tipo: 'curtida', autor_id: AUTOR, item_id: ITEM, ref_id: null, criado_em: agoraIso(), push_enviado_em: null }]
-    await alternarCurtida(ITEM, false)
+    await reagir(ITEM, null)
     expect(sendNotification).not.toHaveBeenCalled()
     tabelas.notificacoes = []
-    await alternarCurtida(outro, true)
+    await reagir(outro, 'coracao')
     expect(sendNotification).not.toHaveBeenCalled()
   })
 
   it('erro de envio (e erro de banco no push) não derruba a ação; assinatura expirada é apagada', async () => {
-    const { alternarCurtida } = await import('@/app/(app)/feed/actions')
+    const { reagir } = await import('@/app/(app)/feed/actions')
     const item = '77777777-7777-4777-8777-777777777777'
     tabelas.notificacoes = [{ id: 'n1', user_id: DONO, tipo: 'curtida', autor_id: AUTOR, item_id: item, ref_id: null, criado_em: agoraIso(), push_enviado_em: null }]
     sendNotification.mockImplementation(async (sub: { endpoint: string }) => {
@@ -127,36 +127,54 @@ describe('curtir (ação do feed)', () => {
       throw Object.assign(new Error('boom'), { statusCode: 500 })
     })
     const erro = vi.spyOn(console, 'error').mockImplementation(() => {})
-    expect(await alternarCurtida(item, true)).toEqual({ ok: true, data: undefined })
+    expect(await reagir(item, 'coracao')).toEqual({ ok: true, data: undefined })
     expect(tabelas.push_assinaturas.map((a) => a.id)).toEqual(['a2'])
     erro.mockRestore()
   })
 
   it('RPC que falha continua falhando a ação e não envia push', async () => {
-    const { alternarCurtida } = await import('@/app/(app)/feed/actions')
-    erroDoRpc.feed_curtir = 'item_nao_encontrado'
-    const r = await alternarCurtida('88888888-8888-4888-8888-888888888888', true)
+    const { reagir } = await import('@/app/(app)/feed/actions')
+    erroDoRpc.feed_reagir = 'item_nao_encontrado'
+    const r = await reagir('88888888-8888-4888-8888-888888888888', 'coracao')
     expect(r).toEqual({ ok: false, erro: 'Item não encontrado' })
     expect(sendNotification).not.toHaveBeenCalled()
   })
 
   it('sem as chaves VAPID a curtida funciona e nada é enviado nem consultado', async () => {
-    const { alternarCurtida } = await import('@/app/(app)/feed/actions')
+    const { reagir } = await import('@/app/(app)/feed/actions')
     vi.stubEnv('VAPID_PRIVATE_KEY', '')
     const item = '99999999-9999-4999-8999-999999999999'
     tabelas.notificacoes = [{ id: 'n1', user_id: DONO, tipo: 'curtida', autor_id: AUTOR, item_id: item, ref_id: null, criado_em: agoraIso(), push_enviado_em: null }]
-    expect(await alternarCurtida(item, true)).toEqual({ ok: true, data: undefined })
+    expect(await reagir(item, 'coracao')).toEqual({ ok: true, data: undefined })
     expect(sendNotification).not.toHaveBeenCalled()
     expect(tabelas.notificacoes[0].push_enviado_em).toBeNull()
   })
 
   it('preferência de curtidas desligada: o aviso é processado mas não sai push', async () => {
-    const { alternarCurtida } = await import('@/app/(app)/feed/actions')
+    const { reagir } = await import('@/app/(app)/feed/actions')
     const item = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
     tabelas.push_preferencias = [{ user_id: DONO, notif_push_curtidas: false, notif_push_comentarios: true, notif_push_amizades: true }]
     tabelas.notificacoes = [{ id: 'n1', user_id: DONO, tipo: 'curtida', autor_id: AUTOR, item_id: item, ref_id: null, criado_em: agoraIso(), push_enviado_em: null }]
-    await alternarCurtida(item, true)
+    await reagir(item, 'coracao')
     expect(sendNotification).not.toHaveBeenCalled()
+  })
+})
+
+describe('trocar e remover a reação (0046)', () => {
+  it('o push leva a reação do aviso; remover chama feed_descurtir sem push; chave fora do conjunto não chega ao banco', async () => {
+    const { reagir } = await import('@/app/(app)/feed/actions')
+    const item = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+    tabelas.notificacoes = [{ id: 'n1', user_id: DONO, tipo: 'curtida', autor_id: AUTOR, item_id: item, ref_id: null, reacao: 'fogo', criado_em: agoraIso(), push_enviado_em: null }]
+    await reagir(item, 'fogo')
+    expect(JSON.parse(sendNotification.mock.calls[0][1])).toMatchObject({ corpo: 'Beto reagiu com 🔥 à sua leitura' })
+    sendNotification.mockClear()
+    await reagir(item, 'riso')
+    await reagir(item, null)
+    expect(sendNotification).not.toHaveBeenCalled()
+    expect(rpcs.map((r) => r.nome)).toEqual(['feed_reagir', 'feed_reagir', 'feed_descurtir'])
+    rpcs.length = 0
+    expect((await reagir(item, 'coco')).ok).toBe(false)
+    expect(rpcs).toHaveLength(0)
   })
 })
 

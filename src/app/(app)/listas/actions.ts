@@ -10,6 +10,7 @@ import { limiteComentarios } from '@/lib/limite-taxa'
 import { urlsDeCapas } from '@/lib/supabase/capas'
 import { escaparLike } from '@/lib/like'
 import { comentarioSchema } from '@/lib/comentario'
+import { carregarQuemReagiu, reacaoSchema } from '@/lib/reacoes'
 import { carregarComentariosDaLista, listaInputSchema, notaDoItemSchema } from '@/lib/listas'
 import type { TipoObra } from '@/lib/types'
 
@@ -126,14 +127,26 @@ export async function reordenarItens(lista: string, ids: string[]) {
   return executar(() => reordenarItensImpl(lista, ids))
 }
 
-async function alternarCurtidaDaListaImpl(lista: string, curtir: boolean) {
+async function reagirNaListaImpl(lista: string, reacao: string | null) {
   const id = idSchema.parse(lista)
+  const chave = reacaoSchema.nullable().parse(reacao)
   const { supabase } = await contexto()
-  const { error } = await supabase.rpc(curtir ? 'lista_curtir' : 'lista_descurtir', { p_lista: id })
+  const { error } = chave
+    ? await supabase.rpc('lista_reagir', { p_lista: id, p_reacao: chave })
+    : await supabase.rpc('lista_descurtir', { p_lista: id })
   if (error) lancarErroRpc(error)
 }
-export async function alternarCurtidaDaLista(lista: string, curtir: boolean) {
-  return executar(() => alternarCurtidaDaListaImpl(lista, curtir))
+export async function reagirNaLista(lista: string, reacao: string | null) {
+  return executar(() => reagirNaListaImpl(lista, reacao))
+}
+
+async function listarReacoesDaListaImpl(lista: string) {
+  const id = idSchema.parse(lista)
+  const { supabase } = await contexto()
+  return carregarQuemReagiu(supabase, 'lista', id)
+}
+export async function listarReacoesDaLista(lista: string) {
+  return executar(() => listarReacoesDaListaImpl(lista))
 }
 
 async function comentarNaListaImpl(lista: string, texto: string) {

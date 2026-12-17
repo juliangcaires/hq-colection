@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { desembrulhar } from '@/lib/resultado'
 import { tempoRelativo } from '@/lib/feed'
+import { reacaoDe } from '@/lib/reacoes'
 import { hrefDaNotificacao, TAMANHO_PAGINA_NOTIFICACOES, textoDaNotificacao, type Notificacao } from '@/lib/notificacoes'
 import { maisNotificacoes, marcarNotificacoesLidas } from '@/app/(app)/notificacoes/actions'
 import { useNotificacoes } from '@/components/shell/notificacoes-provider'
@@ -74,7 +75,7 @@ export function ListaDeNotificacoes({ iniciais, erro }: { iniciais: Notificacao[
         <BellOff className="size-8 text-muted-foreground" aria-hidden />
         <p className="font-medium text-foreground">Nenhuma notificação por aqui</p>
         <p className="max-w-sm text-sm text-muted-foreground">
-          Quando um amigo ler algo, curtir ou comentar uma leitura sua, ou pedir (ou aceitar) a sua amizade, avisamos aqui.
+          Quando um amigo ler algo, reagir ou comentar numa leitura sua, ou pedir (ou aceitar) a sua amizade, avisamos aqui.
         </p>
       </div>
     )
@@ -102,7 +103,13 @@ export function ListaDeNotificacoes({ iniciais, erro }: { iniciais: Notificacao[
                 className={cn('flex min-h-14 items-start gap-3 px-4 py-3 transition-colors hover:bg-surface-2', !n.lida && 'bg-primary/10')}
               >
                 <span className={cn('mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full', n.lida ? 'bg-surface-2 text-muted-foreground' : 'bg-primary/20 text-foreground')}>
-                  <Icone className="size-4" aria-hidden />
+                  {n.tipo === 'curtida' && n.reacao ? (
+                    <span className="text-base leading-none" aria-hidden>
+                      {reacaoDe(n.reacao).emoji}
+                    </span>
+                  ) : (
+                    <Icone className="size-4" aria-hidden />
+                  )}
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className={cn('text-sm text-foreground', !n.lida && 'font-semibold')}>{textoDaNotificacao(n)}</span>

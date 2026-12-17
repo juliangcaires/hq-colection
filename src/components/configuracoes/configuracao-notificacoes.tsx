@@ -12,7 +12,7 @@ import { definirPreferenciasPush, removerAssinaturaPush, salvarAssinaturaPush } 
 type Preferencias = { curtidas: boolean; comentarios: boolean; amizades: boolean; leituras: boolean }
 
 const TIPOS: { chave: keyof Preferencias; titulo: string; texto: string }[] = [
-  { chave: 'curtidas', titulo: 'Curtidas', texto: 'Quando um amigo curtir uma leitura sua.' },
+  { chave: 'curtidas', titulo: 'Reações', texto: 'Quando um amigo reagir a uma leitura sua.' },
   { chave: 'comentarios', titulo: 'Comentários', texto: 'Quando um amigo comentar numa leitura sua.' },
   { chave: 'amizades', titulo: 'Amizades', texto: 'Pedido de amizade recebido e pedido aceito.' },
   { chave: 'leituras', titulo: 'Leituras dos amigos', texto: 'Quando um amigo ler algo que aparece no feed, no máximo uma vez por dia por amigo.' },

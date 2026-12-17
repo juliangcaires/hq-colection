@@ -30,7 +30,7 @@ export function CartaoDeLista({ lista }: { lista: ResumoDeLista }) {
         <p className="mt-auto flex items-center gap-3 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <Heart className="size-3.5" aria-hidden /> {lista.curtidas}
-            <span className="sr-only">curtidas</span>
+            <span className="sr-only">reações</span>
           </span>
           <span className="inline-flex items-center gap-1">
             <MessageCircle className="size-3.5" aria-hidden /> {lista.comentarios}
