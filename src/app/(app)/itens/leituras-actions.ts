@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/server'
 import { executar } from '@/lib/executar'
 import { ErroDeNegocio } from '@/lib/resultado'
 import { lancarErroRpc } from '@/lib/rpc'
+import { avisarLeituraPorPush } from '@/lib/push-servidor'
 import { FUSO_DO_APP, hojeIso } from '@/lib/datas'
 import { alvoDasLeituras, validarDataDeLeitura } from '@/lib/leituras'
 
@@ -48,6 +49,7 @@ async function adicionarLeituraImpl(itemId: string, data?: string) {
   if (await jaTemNaData(supabase, alvo.id, dia)) throw new ErroDeNegocio('Já existe uma leitura nessa data.')
   const { error } = await supabase.from('leituras').insert({ item_id: alvo.id, user_id: userId, lido_em: dia })
   if (error) lancarErroRpc(error)
+  await avisarLeituraPorPush(supabase, alvo.id)
   revalidar(id)
   revalidar(alvo.id)
 }

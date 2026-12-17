@@ -10,6 +10,7 @@ import { buscarEdicaoPorIsbn, type ResultadoBuscaIsbn } from '@/lib/isbn-busca'
 import { casarAutores, casarEditora, casarSerie, LIMIAR_SERIE_AUTOMATICA, type AutorSugerido, type EditoraSugerida, type SerieSugerida } from '@/lib/casamento'
 import { lerTodasAsLinhas } from '@/lib/paginar'
 import { cadastrarEdicao } from '@/lib/cadastro-isbn'
+import { avisarLeituraPorPush } from '@/lib/push-servidor'
 import type { CadastroIsbnInput } from '@/lib/schemas'
 import { catalogoSupabase, itensComIsbn, type ItemExistente } from '@/lib/isbn-supabase'
 
@@ -97,6 +98,7 @@ async function cadastrarPorIsbnImpl(entrada: CadastroIsbnInput) {
   if (!user) throw new ErroDeNegocio('Não autenticado')
 
   const r = await cadastrarEdicao(supabase, user.id, entrada)
+  await avisarLeituraPorPush(supabase, r.itemId)
 
   revalidatePath('/colecao')
   revalidatePath('/desejos')
@@ -144,6 +146,9 @@ async function cadastrarLoteDeIsbnImpl(itens: CadastroIsbnInput[]): Promise<Resu
       resultados.push({ isbn13, ok: false, erro })
     }
   }
+
+  const primeiro = resultados.find((r) => r.ok)
+  if (primeiro?.ok) await avisarLeituraPorPush(supabase, primeiro.itemId)
 
   revalidatePath('/colecao')
   revalidatePath('/desejos')

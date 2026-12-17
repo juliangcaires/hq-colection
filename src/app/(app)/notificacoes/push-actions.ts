@@ -11,7 +11,7 @@ const assinaturaSchema = z.object({
   endpoint: z.string().max(2048).refine(endpointDePushPermitido, 'Endereço de push inválido'),
   keys: z.object({ p256dh: z.string().min(1).max(256), auth: z.string().min(1).max(256) }),
 })
-const preferenciasSchema = z.object({ curtidas: z.boolean(), comentarios: z.boolean(), amizades: z.boolean() })
+const preferenciasSchema = z.object({ curtidas: z.boolean(), comentarios: z.boolean(), amizades: z.boolean(), leituras: z.boolean() })
 
 async function contexto() {
   const supabase = await createClient()
@@ -47,7 +47,7 @@ export async function removerAssinaturaPush(endpoint: string) {
 async function definirPreferenciasImpl(prefs: unknown) {
   const p = preferenciasSchema.parse(prefs)
   const { supabase } = await contexto()
-  const { error } = await supabase.rpc('push_preferencias_definir', { p_curtidas: p.curtidas, p_comentarios: p.comentarios, p_amizades: p.amizades })
+  const { error } = await supabase.rpc('push_preferencias_definir', { p_curtidas: p.curtidas, p_comentarios: p.comentarios, p_amizades: p.amizades, p_leituras: p.leituras })
   if (error) throw new Error(error.message)
 }
 export async function definirPreferenciasPush(prefs: unknown) {

@@ -177,6 +177,28 @@ describe('comentar (ação do feed)', () => {
   })
 })
 
+describe('"amigo leu algo" (0045)', () => {
+  const aviso = (id: string) => ({ id, user_id: DONO, tipo: 'leitura', autor_id: AUTOR, item_id: null, ref_id: null, criado_em: agoraIso(), push_enviado_em: null })
+  const banco = async () => (await import('@/lib/supabase/server')).createClient()
+
+  it('só sai com o interruptor ligado (padrão desligado), uma vez por aviso e sem o nome da obra', async () => {
+    const { avisarLeituraPorPush } = await import('@/lib/push-servidor')
+    tabelas.notificacoes = [aviso('n1')]
+    await avisarLeituraPorPush((await banco()) as never, 'item-1')
+    expect(sendNotification).not.toHaveBeenCalled()
+
+    tabelas.push_preferencias = [{ user_id: DONO, notif_push_leituras: true }]
+    tabelas.notificacoes = [aviso('n2')]
+    await avisarLeituraPorPush((await banco()) as never, 'item-2')
+    expect(sendNotification).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(String(sendNotification.mock.calls[0][1]))).toMatchObject({ corpo: 'Beto leu algo novo', url: '/feed' })
+    // Mais uma leitura no mesmo dia: o aviso é o mesmo (já enviado), nada sai de novo.
+    sendNotification.mockClear()
+    await avisarLeituraPorPush((await banco()) as never, 'item-3')
+    expect(sendNotification).not.toHaveBeenCalled()
+  })
+})
+
 describe('amizade (ações de Amigos)', () => {
   it('pedir amizade avisa o destinatário; aceitar avisa quem pediu', async () => {
     const { solicitarAmizade, responderAmizade } = await import('@/app/(app)/amigos/actions')

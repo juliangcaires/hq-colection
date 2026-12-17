@@ -10,6 +10,7 @@ Pedido de 20/11/2026: avisar no app **e no celular**, **sem e-mail** (não há e
 | Comentário numa leitura do feed | dono da leitura | "Ana comentou na sua leitura de *Obra*" | "Ana comentou na sua leitura" |
 | Pedido de amizade recebido | destinatário | "Carla enviou um pedido de amizade" | igual |
 | Amizade aceita | quem pediu | "Dani aceitou seu pedido de amizade" | igual |
+| Amigo marcou uma leitura que aparece no feed (0045) | cada amigo que enxerga o post | "Beto leu *Obra*" / "Beto leu 4 volumes" | "Beto leu algo novo" (interruptor próprio, **desligado** por padrão) |
 
 Nunca vão para a notificação: nota, crítica nem o texto do comentário. O banco só guarda ids; o texto é montado na tela.
 O texto de amizade é neutro quanto ao gênero de propósito.
@@ -29,6 +30,12 @@ O texto de amizade é neutro quanto ao gênero de propósito.
    quando as duas pessoas deixam de ser amigas.
 2. **App** — sininho no cabeçalho (celular) e na barra lateral (desktop), contador atualizado ao trocar de tela, ao voltar para
    a aba e a cada minuto, e a tela `/notificacoes` (marcar uma ao abrir ou todas de uma vez).
+   O aviso de **leitura** (`0045_notificacao_amigo_leu.sql`) é um por pessoa + amigo + dia (fuso de São Paulo): a linha guarda só
+   autor e dia, e a quantidade de volumes é calculada ao listar, com o que ainda está visível no feed
+   (`privado.feed_item_visivel`). Nasce por *trigger* em `itens` (virou lido ou voltou ao feed) e em `leituras` (releitura).
+   Mais leituras no dia sobem o aviso não lido; o já lido continua lido. Desmarcar ou tirar do feed apaga o não lido quando
+   não sobra leitura no dia. O push sai no máximo uma vez por aviso (`avisarLeituraPorPush`, chamado pelas ações que marcam
+   leitura).
 3. **Push** — `public/sw.js` (service worker: mostra o aviso e abre o app no clique), seção "Notificações" em `/configuracoes`
    e envio **no servidor** (`src/lib/push.ts`, `src/lib/push-servidor.ts`) logo depois de `curtir`, `comentar`, `solicitarAmizade`,
    `responderAmizade` (aceitando) e `aceitarConvite`. O envio sai **depois da resposta**, com `after()` do Next (`agendarPush`);
@@ -76,7 +83,6 @@ Trocar o par de chaves invalida todas as assinaturas existentes: cada aparelho p
 ## Próximos passos (fora desta entrega)
 
 - Lembretes por horário (ex.: empréstimo atrasado): exigem um agendador (cron da Netlify ou do Supabase) que chame o mesmo envio.
-- "Amigo leu algo": volume de avisos alto; pede agrupamento ("3 amigos leram hoje") antes de virar push.
 - Tipo novo de aviso: trigger novo no banco (e trocar o `CHECK` de `notificacoes.tipo`) + um caso em `textoDaNotificacao`,
   `hrefDaNotificacao` (`src/lib/notificacoes.ts`) e em `conteudoDoPush`/`preferenciaPermite` (`src/lib/push.ts`).
 - Sair da conta num aparelho não desativa o push dele: quem entrar depois com outra conta e ativar passa a ser o dono da assinatura.

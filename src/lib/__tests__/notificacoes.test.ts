@@ -56,6 +56,16 @@ describe('textoDaNotificacao', () => {
   })
 })
 
+describe('aviso "amigo leu algo" (0045)', () => {
+  it('um volume cita a obra; vários no mesmo dia, a quantidade; sem obra não quebra; leva ao feed', () => {
+    const n = { ...base, tipo: 'leitura', autorNome: 'Ana' }
+    expect(textoDaNotificacao(n)).toBe('Ana leu Decomposição')
+    expect(textoDaNotificacao({ ...n, loteQtd: 4 })).toBe('Ana leu 4 volumes')
+    expect(textoDaNotificacao({ ...n, titulo: null })).toBe('Ana leu algo novo')
+    expect(hrefDaNotificacao(n)).toBe('/feed')
+  })
+})
+
 describe('hrefDaNotificacao', () => {
   it('curtida e comentário levam ao feed; pedido a Amigos; aceite ao perfil do amigo (apelido seguro) ou a Amigos', () => {
     expect(hrefDaNotificacao({ tipo: 'curtida', autorApelido: 'beto' })).toBe('/feed')
