@@ -24,7 +24,7 @@ export default async function ConfiguracoesPage() {
         supabase.from('compartilhamentos').select('token, escopo').eq('user_id', userId).is('revogado_em', null).maybeSingle(),
         carregarMeusFavoritos(supabase),
         carregarCandidatos(supabase),
-        supabase.from('push_preferencias').select('notif_push_curtidas, notif_push_comentarios, notif_push_amizades').eq('user_id', userId).maybeSingle(),
+        supabase.from('push_preferencias').select('*').eq('user_id', userId).maybeSingle(),
       ])
     : [{ data: null }, { data: null }, [], [], { data: null }]
   // Só oferece o push quando o servidor tem as chaves (VAPID e de serviço); a chave pública vai para o navegador.
@@ -43,7 +43,12 @@ export default async function ConfiguracoesPage() {
         amigosVeemColecao={(perfil?.escopo_amigos ?? []).includes('colecao')}
       />
       <ConfiguracaoFeed ativoInicial={perfil?.feed_ativo === true} />
-      <ConfiguracaoNotificacoes chavePublica={chavePush} preferenciasIniciais={{ curtidas: prefs.notif_push_curtidas, comentarios: prefs.notif_push_comentarios, amizades: prefs.notif_push_amizades }} />
+      <ConfiguracaoNotificacoes chavePublica={chavePush} preferenciasIniciais={{
+          curtidas: prefs.notif_push_curtidas,
+          comentarios: prefs.notif_push_comentarios,
+          amizades: prefs.notif_push_amizades,
+          leituras: prefs.notif_push_leituras,
+        }} />
       <ConfiguracaoLink
         tokenInicial={link?.token ?? null}
         escopoInicial={(link?.escopo ?? []) as SecaoCompartilhavel[]}

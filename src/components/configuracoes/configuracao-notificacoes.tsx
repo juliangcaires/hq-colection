@@ -9,12 +9,13 @@ import { desembrulhar } from '@/lib/resultado'
 import { chaveParaBytes, ehAparelhoApple, situacaoDoPush, type SituacaoDoPush } from '@/lib/push-cliente'
 import { definirPreferenciasPush, removerAssinaturaPush, salvarAssinaturaPush } from '@/app/(app)/notificacoes/push-actions'
 
-type Preferencias = { curtidas: boolean; comentarios: boolean; amizades: boolean }
+type Preferencias = { curtidas: boolean; comentarios: boolean; amizades: boolean; leituras: boolean }
 
 const TIPOS: { chave: keyof Preferencias; titulo: string; texto: string }[] = [
   { chave: 'curtidas', titulo: 'Curtidas', texto: 'Quando um amigo curtir uma leitura sua.' },
   { chave: 'comentarios', titulo: 'Comentários', texto: 'Quando um amigo comentar numa leitura sua.' },
   { chave: 'amizades', titulo: 'Amizades', texto: 'Pedido de amizade recebido e pedido aceito.' },
+  { chave: 'leituras', titulo: 'Leituras dos amigos', texto: 'Quando um amigo ler algo que aparece no feed, no máximo uma vez por dia por amigo.' },
 ]
 
 /**
@@ -123,7 +124,7 @@ export function ConfiguracaoNotificacoes({ chavePublica, preferenciasIniciais }:
         <BellRing className="size-[18px] text-primary" aria-hidden /> Notificações
       </h2>
       <p className="text-sm text-muted-foreground">
-        O sininho dentro do app avisa quando um amigo curte ou comenta uma leitura sua, pede amizade ou aceita o seu pedido. Aqui você também pode receber esses avisos no celular,
+        O sininho dentro do app avisa quando um amigo lê algo que aparece no feed, curte ou comenta uma leitura sua, pede amizade ou aceita o seu pedido. Aqui você também pode receber esses avisos no celular,
         mesmo com o app fechado. Os avisos não mostram crítica nem o texto do comentário.
       </p>
       <p className="flex gap-2 rounded-xl border border-border bg-surface-2 p-3 text-xs text-muted-foreground">

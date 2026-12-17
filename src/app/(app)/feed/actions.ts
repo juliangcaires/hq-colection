@@ -8,7 +8,8 @@ import { ErroDeNegocio } from '@/lib/resultado'
 import { lancarErroRpc } from '@/lib/rpc'
 import { limiteComentarios } from '@/lib/limite-taxa'
 import { agendarPush } from '@/lib/push-servidor'
-import { carregarComentarios, carregarFeed, MAX_COMENTARIO, TAMANHO_PAGINA_FEED } from '@/lib/feed'
+import { comentarioSchema } from '@/lib/comentario'
+import { carregarComentarios, carregarFeed, TAMANHO_PAGINA_FEED } from '@/lib/feed'
 
 const idSchema = z.string().uuid()
 
@@ -49,7 +50,7 @@ export async function alternarCurtida(item: string, curtir: boolean) {
 
 async function comentarImpl(item: string, texto: string) {
   const id = idSchema.parse(item)
-  const t = z.string().trim().min(1, 'Escreva alguma coisa para comentar.').max(MAX_COMENTARIO, `O comentário passa de ${MAX_COMENTARIO} caracteres.`).parse(texto)
+  const t = comentarioSchema.parse(texto)
   const { supabase, userId } = await contexto()
   if (!limiteComentarios.tentar(userId).ok) throw new ErroDeNegocio('Você está comentando rápido demais. Espere um minuto.')
   const { data: comentarioId, error } = await supabase.rpc('feed_comentar', { p_item: id, p_texto: t })

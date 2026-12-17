@@ -13,6 +13,7 @@ import {
   itemJaExiste,
   type LinhaClassificada,
 } from '@/lib/importar-itens'
+import { avisarLeituraPorPush } from '@/lib/push-servidor'
 import { aplicarCapaDeApi } from '@/lib/capa-catalogo'
 import { gravarChaveDoItem } from '@/lib/obra-chaves'
 import {
@@ -313,6 +314,9 @@ async function importarCsvImpl(rowsBrutas: unknown[], primeiraLinha: number): Pr
       resumo.erros.push({ linha, motivo: 'erro ao gravar esta linha' })
     }
   }
+
+  // Linhas lidas da planilha entram no feed como qualquer leitura.
+  if (resumo.itensCriados > 0 || resumo.itensAtualizados > 0) await avisarLeituraPorPush(supabase, 'csv')
 
   revalidatePath('/colecao')
   revalidatePath('/desejos')

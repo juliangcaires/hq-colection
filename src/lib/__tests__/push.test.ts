@@ -60,6 +60,11 @@ describe('preferenciaPermite', () => {
     expect(preferenciaPermite({ notif_push_amizades: false }, 'amizade_aceita')).toBe(false)
     expect(preferenciaPermite(null, 'futuro')).toBe(false)
   })
+  it('"amigo leu algo" nasce desligado e só envia quando ligado', () => {
+    expect(preferenciaPermite(null, 'leitura')).toBe(false)
+    expect(preferenciaPermite({ notif_push_curtidas: true }, 'leitura')).toBe(false)
+    expect(preferenciaPermite({ notif_push_leituras: true }, 'leitura')).toBe(true)
+  })
 })
 
 describe('conteudoDoPush (sem spoiler)', () => {

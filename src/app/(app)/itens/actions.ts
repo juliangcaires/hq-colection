@@ -39,6 +39,7 @@ import { FUSO_DO_APP, hojeIso } from '@/lib/datas'
 import { dataDeLeituraSchema, validarDataDeLeitura } from '@/lib/leituras'
 import { MAX_VOLUMES_DO_LOTE, type VolumeDoLote } from '@/lib/leitura-lote'
 import { lancarErroRpc } from '@/lib/rpc'
+import { avisarLeituraPorPush } from '@/lib/push-servidor'
 import { alimentarCatalogoComItem } from '@/lib/isbn-supabase'
 import { gravarChaveDoItem } from '@/lib/obra-chaves'
 import { patchACaminho, patchAdquirir } from '@/lib/a-caminho'
@@ -109,6 +110,7 @@ async function createItemImpl(input: ItemInput) {
   // Catálogo é acessório: nunca derruba o salvamento (a função não lança).
   await alimentarCatalogoComItem(supabase, data as string, catalogoDoItem(parsed))
   await gravarChaveDoItem(supabase, data as string)
+  if (parsed.estado === 'lido') await avisarLeituraPorPush(supabase, data as string)
 
   revalidateListagens()
   return data as string
@@ -132,6 +134,7 @@ async function updateItemImpl(id: string, input: ItemInput) {
 
   await alimentarCatalogoComItem(supabase, itemId, catalogoDoItem(parsed))
   await gravarChaveDoItem(supabase, itemId)
+  if (parsed.estado === 'lido') await avisarLeituraPorPush(supabase, itemId)
 
   revalidateListagens(itemId)
 }
@@ -363,6 +366,7 @@ async function marcarLidoEmLoteImpl(itemIds: string[], avaliacao?: AvaliacaoLeit
     .select('id')
   if (error) throw new Error(error.message)
   if (!data || data.length === 0) throw new ErroDeNegocio('Só itens comprados podem ser marcados como lidos.')
+  await avisarLeituraPorPush(supabase, ids[0])
 
   revalidateListagens()
   revalidatePath('/series')
@@ -404,6 +408,7 @@ async function registrarLeiturasEmLoteImpl(input: z.input<typeof loteDeLeiturasS
     })),
   })
   if (error) lancarErroRpc(error)
+  await avisarLeituraPorPush(supabase, itens[0].item_id)
 
   revalidateListagens()
   revalidatePath('/series')
@@ -657,6 +662,7 @@ async function marcarSerieComoLidaImpl(input: z.input<typeof marcarSerieSchema>)
     desejos_ignorados: number
     snapshot: SnapshotMarcacaoSerie
   }
+  if (r.marcados > 0) await avisarLeituraPorPush(supabase, serieId)
   revalidarSerie(serieId, r.snapshot.itens.map((i) => i.id))
   return {
     marcados: r.marcados,
@@ -731,6 +737,7 @@ async function criarVolumesEmLoteImpl(input: CriarVolumesInput): Promise<ResumoC
   if (error) lancarErroRpc(error)
 
   const resumo = data as { criados: ResumoCriacaoVolumes['criados']; ignorados: number[] }
+  if (parsed.estado === 'lido' && resumo.criados.length > 0) await avisarLeituraPorPush(supabase, resumo.criados[0].id)
 
   revalidateListagens()
   revalidatePath('/series')

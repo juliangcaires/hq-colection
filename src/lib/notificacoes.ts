@@ -15,7 +15,7 @@ type Cliente = SupabaseClient<any>
 
 export const TAMANHO_PAGINA_NOTIFICACOES = 50
 
-export type TipoNotificacao = 'curtida' | 'comentario' | 'amizade_pedido' | 'amizade_aceita'
+export type TipoNotificacao = 'curtida' | 'comentario' | 'amizade_pedido' | 'amizade_aceita' | 'leitura'
 
 export type Notificacao = {
   id: string
@@ -23,14 +23,14 @@ export type Notificacao = {
   tipo: string
   autorApelido: string | null
   autorNome: string | null
-  /** Item do post (curtida/comentário); nulo nos tipos de amizade. */
+  /** Item do post (curtida/comentário/leitura, nesta o mais recente do dia); nulo nos tipos de amizade. */
   itemId: string | null
   serieNome: string | null
   titulo: string | null
   numeroVolume: number | null
   criadoEm: string
   lida: boolean
-  /** Volumes do card de lote do "Li hoje" a que o aviso se refere (0035); nulo quando é uma leitura comum. */
+  /** Volumes do card de lote do "Li hoje" a que o aviso se refere (0035) ou, em `leitura` (0045), lidos pelo amigo no dia; nulo quando é um só. */
   loteQtd: number | null
 }
 
@@ -76,6 +76,8 @@ export function textoDaNotificacao(n: Notificacao): string {
   const quem = nomeDoAutor(n)
   const obra = obraDaNotificacao(n)
   switch (n.tipo) {
+    case 'leitura':
+      return obra ? `${quem} leu ${obra}` : `${quem} leu algo novo`
     case 'curtida':
       return obra ? `${quem} curtiu sua leitura de ${obra}` : `${quem} curtiu sua leitura`
     case 'comentario':
@@ -94,6 +96,7 @@ export function hrefDaNotificacao(n: Pick<Notificacao, 'tipo' | 'autorApelido'>)
   switch (n.tipo) {
     case 'curtida':
     case 'comentario':
+    case 'leitura':
       return '/feed'
     case 'amizade_aceita':
       return n.autorApelido && /^[a-z0-9_-]+$/i.test(n.autorApelido) ? `/amigos/${encodeURIComponent(n.autorApelido)}` : '/amigos'

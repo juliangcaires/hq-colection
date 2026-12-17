@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import Link from 'next/link'
 import { toast } from 'sonner'
-import { Bell, BellOff, CheckCheck, Heart, MessageCircle, UserCheck, UserPlus } from 'lucide-react'
+import { Bell, BellOff, BookCheck, CheckCheck, Heart, MessageCircle, UserCheck, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { desembrulhar } from '@/lib/resultado'
@@ -17,6 +17,7 @@ const ICONES: Record<string, typeof Bell> = {
   comentario: MessageCircle,
   amizade_pedido: UserPlus,
   amizade_aceita: UserCheck,
+  leitura: BookCheck,
 }
 
 export function ListaDeNotificacoes({ iniciais, erro }: { iniciais: Notificacao[]; erro: boolean }) {
@@ -73,7 +74,7 @@ export function ListaDeNotificacoes({ iniciais, erro }: { iniciais: Notificacao[
         <BellOff className="size-8 text-muted-foreground" aria-hidden />
         <p className="font-medium text-foreground">Nenhuma notificação por aqui</p>
         <p className="max-w-sm text-sm text-muted-foreground">
-          Quando um amigo curtir ou comentar uma leitura sua, ou pedir (ou aceitar) a sua amizade, avisamos aqui.
+          Quando um amigo ler algo, curtir ou comentar uma leitura sua, ou pedir (ou aceitar) a sua amizade, avisamos aqui.
         </p>
       </div>
     )

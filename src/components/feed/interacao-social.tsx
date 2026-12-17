@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useLayoutEffect, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
-import { Heart, MessageCircle, Send, Trash2 } from 'lucide-react'
+import { Heart, MessageCircle, Send, Smile, Trash2 } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
+import { EMOJIS_DO_COMENTARIO, inserirNoTexto, tamanhoDoComentario } from '@/lib/comentario'
 import { MAX_COMENTARIO, tempoRelativo, type ComentarioDoFeed } from '@/lib/feed'
 import { desembrulhar, type Resultado } from '@/lib/resultado'
 import { cn } from '@/lib/utils'
@@ -43,6 +44,31 @@ export function InteracaoSocial({
   const [comentarios, setComentarios] = useState<ComentarioDoFeed[] | null>(null)
   const [texto, setTexto] = useState('')
   const [pendente, startTransition] = useTransition()
+  const [emojisAbertos, setEmojisAbertos] = useState(false)
+  const campo = useRef<HTMLTextAreaElement>(null)
+  // Última seleção do campo: vale mesmo com ele sem foco (no celular, tocar na grade não precisa abrir o teclado).
+  const selecao = useRef({ inicio: 0, fim: 0 })
+  const cursorPendente = useRef<number | null>(null)
+  const tamanho = tamanhoDoComentario(texto.trim())
+  const passou = tamanho > MAX_COMENTARIO
+
+  // Depois que o React troca o texto o navegador joga o cursor para o fim: devolve para depois do emoji.
+  useLayoutEffect(() => {
+    const pos = cursorPendente.current
+    cursorPendente.current = null
+    if (pos !== null && document.activeElement === campo.current) campo.current?.setSelectionRange(pos, pos)
+  }, [texto])
+
+  function guardarSelecao(el: HTMLTextAreaElement) {
+    selecao.current = { inicio: el.selectionStart, fim: el.selectionEnd }
+  }
+
+  function inserirEmoji(emoji: string) {
+    const r = inserirNoTexto(texto, selecao.current.inicio, selecao.current.fim, emoji)
+    selecao.current = { inicio: r.cursor, fim: r.cursor }
+    cursorPendente.current = r.cursor
+    setTexto(r.texto)
+  }
 
   function alternarCurtir() {
     const proximo = !curti
@@ -81,11 +107,13 @@ export function InteracaoSocial({
   function enviar(e: React.FormEvent) {
     e.preventDefault()
     const t = texto.trim()
-    if (!t) return
+    if (!t || passou) return
     startTransition(async () => {
       try {
         desembrulhar(await comentar(itemId, t))
         setTexto('')
+        selecao.current = { inicio: 0, fim: 0 }
+        setEmojisAbertos(false)
         await recarregar()
         setTotalComentarios((n) => n + 1)
       } catch (err) {
@@ -136,19 +164,59 @@ export function InteracaoSocial({
             </div>
           ))}
           <form onSubmit={enviar} className="flex items-end gap-2">
+            {/* Sem `maxLength`: ele conta emoji em dobro e pode cortar no meio. O limite é o contador abaixo. */}
             <Textarea
+              ref={campo}
               value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              maxLength={MAX_COMENTARIO}
+              onChange={(e) => {
+                setTexto(e.target.value)
+                guardarSelecao(e.target)
+              }}
+              onSelect={(e) => guardarSelecao(e.currentTarget)}
+              onBlur={(e) => guardarSelecao(e.currentTarget)}
               rows={1}
               placeholder="Comentar…"
               aria-label="Escrever um comentário"
-              className="min-h-10"
+              aria-invalid={passou}
+              className="min-h-10 min-w-0 flex-1"
             />
-            <Button type="submit" size="icon" disabled={pendente || !texto.trim()} aria-label="Enviar comentário">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              // Não tira o foco do campo: o cursor (e o teclado do celular, se aberto) ficam onde estão.
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => setEmojisAbertos((v) => !v)}
+              aria-expanded={emojisAbertos}
+              aria-label="Inserir emoji"
+            >
+              <Smile aria-hidden />
+            </Button>
+            <Button type="submit" size="icon" disabled={pendente || !texto.trim() || passou} aria-label="Enviar comentário">
               <Send aria-hidden />
             </Button>
           </form>
+          {tamanho >= MAX_COMENTARIO - 50 && (
+            <p className={cn('text-right text-xs', passou ? 'font-medium text-destructive' : 'text-muted-foreground')} aria-live="polite">
+              {tamanho}/{MAX_COMENTARIO}
+            </p>
+          )}
+          {emojisAbertos && (
+            <div role="group" aria-label="Emojis" className="grid grid-cols-8 gap-1 rounded-xl border border-border bg-surface-2 p-2 sm:grid-cols-10">
+              {EMOJIS_DO_COMENTARIO.map((emoji) => (
+                <button
+                  key={emoji}
+                  type="button"
+                  onPointerDown={(e) => e.preventDefault()}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => inserirEmoji(emoji)}
+                  className="flex h-9 items-center justify-center rounded-lg text-xl outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  {emoji}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </>

@@ -35,9 +35,9 @@ export function pushDisponivel(env: Record<string, string | undefined> = process
   return vapidDoAmbiente(env) !== null && Boolean(env.SUPABASE_SERVICE_ROLE_KEY?.trim()) && Boolean(env.NEXT_PUBLIC_SUPABASE_URL?.trim())
 }
 
-export type PreferenciasPush = { notif_push_curtidas: boolean; notif_push_comentarios: boolean; notif_push_amizades: boolean }
-/** Sem linha de preferências o padrão é tudo ligado (quem ativou o push quer receber). */
-export const PREFERENCIAS_PADRAO: PreferenciasPush = { notif_push_curtidas: true, notif_push_comentarios: true, notif_push_amizades: true }
+export type PreferenciasPush = { notif_push_curtidas: boolean; notif_push_comentarios: boolean; notif_push_amizades: boolean; notif_push_leituras: boolean }
+/** Sem linha de preferências vale o ligado (quem ativou o push quer receber), menos "amigo leu algo" (0045), que é opcional. */
+export const PREFERENCIAS_PADRAO: PreferenciasPush = { notif_push_curtidas: true, notif_push_comentarios: true, notif_push_amizades: true, notif_push_leituras: false }
 
 export function preferenciaPermite(prefs: Partial<PreferenciasPush> | null | undefined, tipo: string): boolean {
   const p = { ...PREFERENCIAS_PADRAO, ...(prefs ?? {}) }
@@ -49,6 +49,8 @@ export function preferenciaPermite(prefs: Partial<PreferenciasPush> | null | und
     case 'amizade_pedido':
     case 'amizade_aceita':
       return p.notif_push_amizades !== false
+    case 'leitura':
+      return p.notif_push_leituras === true
     default:
       return false // tipo que este app não conhece: não envia sem o dono do app decidir o texto e a preferência
   }
@@ -61,6 +63,8 @@ export function conteudoDoPush(tipo: string, nomeAutor: string | null, tag: stri
   const quem = nomeAutor?.trim() || 'Alguém'
   const titulo = 'Minha Coleção'
   switch (tipo as TipoNotificacao) {
+    case 'leitura':
+      return { titulo, corpo: `${quem} leu algo novo`, url: '/feed', tag }
     case 'curtida':
       return { titulo, corpo: `${quem} curtiu sua leitura`, url: '/feed', tag }
     case 'comentario':
@@ -193,7 +197,7 @@ export function repositorioSupabase(servico: Cliente, agora: () => number = Date
       return (data ?? []) as { id: string; user_id: string; tipo: string }[]
     },
     async preferencias(userId) {
-      const { data } = await servico.from('push_preferencias').select('notif_push_curtidas, notif_push_comentarios, notif_push_amizades').eq('user_id', userId).maybeSingle()
+      const { data } = await servico.from('push_preferencias').select('*').eq('user_id', userId).maybeSingle()
       return (data as Partial<PreferenciasPush> | null) ?? null
     },
     async assinaturas(userId) {

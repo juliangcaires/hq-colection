@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { PGlite } from '@electric-sql/pglite'
 import { chaveObra, chaveSerie } from '@/lib/texto'
 import { calcularVolumesFaltantes, serieEstaCompleta, serieEstaLida } from '@/lib/volumes'
@@ -30,7 +30,7 @@ beforeAll(async () => {
     create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
     create role authenticated; create role anon;
   `)
-  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed']) {
+  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed', '0045_notificacao_amigo_leu']) {
     await db.exec(readFileSync(path.join(PASTA, `${f}.sql`), 'utf8'))
   }
   await db.exec(`
@@ -4629,6 +4629,11 @@ describe('notificações (migration 0033)', () => {
     await db.query(`select amizade_responder($1, true)`, [idBeto])
     await db.query(`select feed_configurar(true)`)
     await admin(`delete from notificacoes`)
+    // O aviso de leitura (0045) tem o bloco dele; desligado aqui para estes testes contarem só os da 0033.
+    await admin(`alter table itens disable trigger trg_notificar_leitura_nova; alter table itens disable trigger trg_notificar_leitura_mudou`)
+  })
+  afterAll(async () => {
+    await admin(`alter table itens enable trigger trg_notificar_leitura_nova; alter table itens enable trigger trg_notificar_leitura_mudou`)
   })
 
   it('as tabelas não têm acesso direto e ninguém lê o aviso alheio', async () => {
@@ -5800,5 +5805,205 @@ describe('foto da crítica no card de lote (migration 0044)', () => {
       expect((await db.query<{ f: string | null }>(`select feed_foto_critica($1) f`, [comFoto])).rows[0].f).toBe(caminho(comFoto))
       expect((await db.query<{ f: string | null }>(`select feed_foto_critica($1) f`, [privada])).rows[0].f).toBeNull()
     })
+  })
+})
+
+describe('aviso "amigo leu algo" (migration 0045)', () => {
+  // Ana (U) lê; Beto é amigo, Dani é amiga de Ana também, Caio é desconhecido.
+  const CAIO = '88888888-8888-8888-8888-888888888888'
+  const DANI = '66666666-6666-6666-6666-666666666666'
+  const como = async <T,>(uid: string, fn: () => Promise<T>): Promise<T> => {
+    await db.query(`select set_config('app.uid','${uid}',false)`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const admin = async (sql: string) => {
+    await db.query(`reset role`)
+    try {
+      await db.exec(sql)
+    } finally {
+      await db.query(`set role authenticated`)
+    }
+  }
+  const criar = async (titulo: string, estado: 'comprado' | 'lido', extra: object = {}) =>
+    (await db.query<{ id: string }>(`select item_salvar(null, $1::jsonb, '{}') id`, [JSON.stringify({ titulo, tipo: 'hq', estado, prioridade: 0, ...extra })])).rows[0].id
+  const marcar = (id: string) => db.query(`update itens set estado = 'lido' where id = $1`, [id])
+  const desmarcar = (id: string) => db.query(`update itens set estado = 'comprado' where id = $1`, [id])
+  type Aviso = { tipo: string; titulo: string | null; item_id: string | null; lote_qtd: number | null; lida: boolean; autor_apelido: string }
+  const avisos = async (uid: string = OUTRO) =>
+    como(uid, async () => (await db.query<Aviso>(`select * from notificacoes_listar()`)).rows.filter((r) => r.tipo === 'leitura'))
+  const naoLidas = async (uid: string = OUTRO) => como(uid, async () => (await db.query<{ n: number }>(`select notificacoes_contar_nao_lidas() n`)).rows[0].n)
+  /** Linhas de `leitura` na tabela, como superusuário (a RLS esconde de `authenticated`). */
+  const linhas = async () => {
+    await db.query(`reset role`)
+    try {
+      return (await db.query<{ user_id: string; autor_id: string; lida_em: string | null }>(`select user_id, autor_id, lida_em from notificacoes where tipo = 'leitura'`)).rows
+    } finally {
+      await db.query(`set role authenticated`)
+    }
+  }
+  const limpar = () => admin(`delete from itens; delete from series; delete from notificacoes`)
+
+  beforeAll(async () => {
+    await admin(`
+      insert into auth.users values ('${CAIO}'), ('${DANI}') on conflict do nothing;
+      delete from notificacoes; delete from amizades; delete from itens; delete from series; delete from perfis;
+      insert into perfis(user_id, apelido, nome_exibicao) values ('${U}', 'ana', 'Ana'), ('${OUTRO}', 'beto', 'Beto'), ('${CAIO}', 'caio', 'Caio'), ('${DANI}', 'dani', 'Dani');
+    `)
+    for (const amigo of [OUTRO, DANI]) {
+      const id = await como(amigo, async () => (await db.query<{ id: string }>(`select amizade_solicitar('ana') id`)).rows[0].id)
+      await db.query(`select amizade_responder($1, true)`, [id])
+    }
+    await db.query(`select feed_configurar(true)`)
+    await limpar()
+  })
+
+  it('cada amigo que enxerga o post recebe um aviso; a própria pessoa e o desconhecido, não', async () => {
+    await limpar()
+    const id = await criar('Decomposição', 'comprado')
+    expect(await linhas()).toHaveLength(0)
+    await marcar(id)
+    expect((await linhas()).map((l) => l.user_id).sort()).toEqual([DANI, OUTRO].sort())
+    const [a] = await avisos()
+    expect(a).toMatchObject({ autor_apelido: 'ana', titulo: 'Decomposição', item_id: id, lote_qtd: null, lida: false })
+    expect(await naoLidas()).toBe(1)
+    expect(await avisos(U)).toHaveLength(0)
+    expect(await avisos(CAIO)).toHaveLength(0)
+    // Criado já como lido (formulário, CSV) também avisa.
+    await limpar()
+    await criar('Direto', 'lido')
+    expect(await avisos()).toHaveLength(1)
+  })
+
+  it('não avisa com o feed desligado, item oculto, variante ou fora da janela do feed', async () => {
+    await limpar()
+    await db.query(`select feed_configurar(false)`)
+    await criar('Sem feed', 'lido')
+    expect(await linhas()).toHaveLength(0)
+    await db.query(`select feed_configurar(true)`)
+    // Ligar depois não avisa sobre o que já estava marcado.
+    expect(await linhas()).toHaveLength(0)
+
+    const oculto = await criar('Oculto', 'comprado')
+    await db.query(`update itens set feed_oculto = true where id = $1`, [oculto])
+    await marcar(oculto)
+    expect(await linhas()).toHaveLength(0)
+
+    await limpar()
+    const principal = await criar('Principal', 'comprado')
+    const variante = await criar('Variante', 'comprado')
+    await db.query(`select item_definir_variante($1, $2)`, [variante, principal])
+    await marcar(principal)
+    // O principal avisa; a variante (que acompanha o estado) não conta.
+    expect((await avisos())[0]).toMatchObject({ titulo: 'Principal', lote_qtd: null })
+
+    // Fora da janela de 90 dias: o aviso some junto com o post.
+    await admin(`update itens set lido_marcado_em = now() - interval '91 days'`)
+    expect(await avisos()).toHaveLength(0)
+    expect(await naoLidas()).toBe(0)
+  })
+
+  it('"Li hoje" com N volumes e marcações seguidas no mesmo dia viram UM aviso que se atualiza', async () => {
+    await limpar()
+    const ids = [await criar('Um', 'comprado'), await criar('Dois', 'comprado'), await criar('Três', 'comprado')]
+    await db.query(`select itens_marcar_lidos_lote(null, $1::jsonb)`, [JSON.stringify(ids.map((item_id) => ({ item_id })))])
+    expect(await linhas()).toHaveLength(2) // um por amigo
+    expect(await avisos()).toEqual([expect.objectContaining({ lote_qtd: 3 })])
+    const quarto = await criar('Quatro', 'comprado')
+    await marcar(quarto)
+    expect(await linhas()).toHaveLength(2)
+    expect(await avisos()).toEqual([expect.objectContaining({ lote_qtd: 4, titulo: 'Quatro', item_id: quarto })])
+    expect(await naoLidas()).toBe(1)
+  })
+
+  it('aviso já lido continua lido com mais leituras no mesmo dia (não reapita)', async () => {
+    await limpar()
+    await criar('Primeiro', 'lido')
+    await como(OUTRO, () => db.query(`select notificacoes_marcar_lidas(null)`))
+    await criar('Segundo', 'lido')
+    expect((await linhas()).filter((l) => l.user_id === OUTRO)).toHaveLength(1)
+    expect(await naoLidas()).toBe(0)
+    expect(await avisos()).toEqual([expect.objectContaining({ lote_qtd: 2, lida: true })])
+  })
+
+  it('desmarcar, tirar do feed e apagar desfazem o aviso NÃO lido só quando não sobra leitura no dia', async () => {
+    await limpar()
+    const a = await criar('A', 'lido')
+    const b = await criar('B', 'lido')
+    await desmarcar(a)
+    expect(await avisos()).toEqual([expect.objectContaining({ titulo: 'B', lote_qtd: null })])
+    await desmarcar(b)
+    expect(await linhas()).toHaveLength(0)
+
+    // Tirar do feed, e recolocar traz o aviso de volta.
+    await marcar(a)
+    await db.query(`select feed_ocultar($1, true)`, [a])
+    expect(await linhas()).toHaveLength(0)
+    await db.query(`select feed_ocultar($1, false)`, [a])
+    expect(await avisos()).toHaveLength(1)
+
+    // Apagar o item (mesmo o mais recente) mantém o aviso se sobra outro.
+    await marcar(b)
+    await db.query(`delete from itens where id = $1`, [b])
+    expect(await avisos()).toEqual([expect.objectContaining({ titulo: 'A' })])
+    await db.query(`delete from itens where id = $1`, [a])
+    expect(await linhas()).toHaveLength(0)
+
+    // O já lido fica na tabela como histórico, mas não aparece sem post.
+    const c = await criar('C', 'lido')
+    await como(OUTRO, () => db.query(`select notificacoes_marcar_lidas(null)`))
+    await desmarcar(c)
+    expect((await linhas()).map((l) => l.user_id)).toEqual([OUTRO])
+    expect(await avisos()).toHaveLength(0)
+  })
+
+  it('releitura vira aviso; apagar a releitura desfaz', async () => {
+    await limpar()
+    const id = await criar('Reli', 'lido')
+    await admin(`update itens set lido_marcado_em = now() - interval '10 days'; delete from notificacoes`)
+    const { rows } = await db.query<{ id: string }>(`insert into leituras (item_id, user_id, lido_em) values ($1, $2, (now() at time zone 'America/Sao_Paulo')::date) returning id`, [id, U])
+    expect(await avisos()).toEqual([expect.objectContaining({ titulo: 'Reli', lote_qtd: null })])
+    await db.query(`delete from leituras where id = $1`, [rows[0].id])
+    expect(await linhas()).toHaveLength(0)
+  })
+
+  it('desfazer a amizade esconde o aviso', async () => {
+    await limpar()
+    await criar('Antes', 'lido')
+    expect(await avisos(DANI)).toHaveLength(1)
+    const amizade = (await como(DANI, async () => db.query<{ amizade_id: string }>(`select amizade_id from amigos_listar() where apelido = 'ana'`))).rows[0].amizade_id
+    await db.query(`select amizade_desfazer($1)`, [amizade])
+    expect(await avisos(DANI)).toHaveLength(0)
+    expect(await naoLidas(DANI)).toBe(0)
+    expect(await avisos()).toHaveLength(1)
+  })
+
+  it('push de leituras nasce desligado; a chamada antiga de três parâmetros não mexe nele', async () => {
+    const pref = async () => (await db.query<{ notif_push_leituras: boolean; notif_push_curtidas: boolean }>(`select notif_push_leituras, notif_push_curtidas from push_preferencias where user_id = auth.uid()`)).rows[0]
+    await admin(`delete from push_preferencias`)
+    await db.query(`select push_preferencias_definir(true, true, true)`)
+    expect(await pref()).toMatchObject({ notif_push_leituras: false })
+    await db.query(`select push_preferencias_definir(true, true, true, true)`)
+    expect(await pref()).toMatchObject({ notif_push_leituras: true })
+    await db.query(`select push_preferencias_definir(false, true, true)`)
+    expect(await pref()).toMatchObject({ notif_push_leituras: true, notif_push_curtidas: false })
+  })
+
+  it('comentário com emoji grava e lista inteiro, contando por caractere como o app (500)', async () => {
+    await limpar()
+    const id = await criar('Emoji', 'lido')
+    const texto = 'Amei 😍🔥 👨‍👩‍👧‍👦 🇧🇷 👍🏽'
+    await como(OUTRO, () => db.query(`select feed_comentar($1, $2)`, [id, texto]))
+    const lidos = (await db.query<{ texto: string }>(`select texto from feed_comentarios_listar($1)`, [id])).rows
+    expect(lidos.map((r) => r.texto)).toEqual([texto])
+    expect((await db.query<{ n: number }>(`select char_length($1::text) n`, [texto])).rows[0].n).toBe(Array.from(texto).length)
+    await como(OUTRO, async () => {
+      await db.query(`select feed_comentar($1, $2)`, [id, '😀'.repeat(500)])
+      await expect(db.query(`select feed_comentar($1, $2)`, [id, '😀'.repeat(501)])).rejects.toThrow('comentario_longo')
+    })
+    expect((await db.query<{ tipo: string }>(`select tipo from notificacoes_listar() where tipo = 'comentario'`)).rows).toHaveLength(2)
   })
 })
