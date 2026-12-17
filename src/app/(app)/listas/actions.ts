@@ -9,7 +9,7 @@ import { lancarErroRpc } from '@/lib/rpc'
 import { limiteComentarios } from '@/lib/limite-taxa'
 import { urlsDeCapas } from '@/lib/supabase/capas'
 import { escaparLike } from '@/lib/like'
-import { MAX_COMENTARIO } from '@/lib/feed'
+import { comentarioSchema } from '@/lib/comentario'
 import { carregarComentariosDaLista, listaInputSchema, notaDoItemSchema } from '@/lib/listas'
 import type { TipoObra } from '@/lib/types'
 
@@ -138,7 +138,7 @@ export async function alternarCurtidaDaLista(lista: string, curtir: boolean) {
 
 async function comentarNaListaImpl(lista: string, texto: string) {
   const id = idSchema.parse(lista)
-  const t = z.string().trim().min(1, 'Escreva alguma coisa para comentar.').max(MAX_COMENTARIO, `O comentário passa de ${MAX_COMENTARIO} caracteres.`).parse(texto)
+  const t = comentarioSchema.parse(texto)
   const { supabase, userId } = await contexto()
   if (!limiteComentarios.tentar(userId).ok) throw new ErroDeNegocio('Você está comentando rápido demais. Espere um minuto.')
   const { error } = await supabase.rpc('lista_comentar', { p_lista: id, p_texto: t })
