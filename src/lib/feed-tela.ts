@@ -107,6 +107,31 @@ export function capasDaSemana(posts: PostDoFeed[], agora: Date = new Date(), qua
   return [...new Set(capas)].slice(0, quantas)
 }
 
+export type AmigoNaFileira = { apelido: string; nome: string; avatarUrl: string | null; novo: boolean }
+
+/** Quem tem post novo primeiro, depois quem postou há menos tempo; quem não aparece no feed fica no fim. */
+export function fileiraDeAmigos(
+  amigos: { apelido: string; nome: string | null; avatarUrl: string | null }[],
+  posts: PostDoFeed[],
+  vistoEm: string | null
+): AmigoNaFileira[] {
+  const ultimo = new Map<string, number>()
+  for (const p of posts) {
+    if (p.proprio || !p.apelido) continue
+    ultimo.set(p.apelido, Math.max(ultimo.get(p.apelido) ?? 0, Date.parse(p.marcadoEm)))
+  }
+  const visto = vistoEm ? Date.parse(vistoEm) : null
+  return amigos
+    .map((a) => ({
+      apelido: a.apelido,
+      nome: a.nome || a.apelido,
+      avatarUrl: a.avatarUrl,
+      // Sem visita registrada ninguém ganha anel: tudo seria "novo".
+      novo: visto !== null && (ultimo.get(a.apelido) ?? 0) > visto,
+    }))
+    .sort((a, b) => Number(b.novo) - Number(a.novo) || (ultimo.get(b.apelido) ?? 0) - (ultimo.get(a.apelido) ?? 0) || a.nome.localeCompare(b.nome, 'pt-BR'))
+}
+
 export type ItemDaFila = { id: string; titulo: string; serieNome: string | null; numeroVolume: number | null; capaUrl: string | null }
 export type NaFilaENoFeed = ItemDaFila & { quem: string; nota: number | null }
 

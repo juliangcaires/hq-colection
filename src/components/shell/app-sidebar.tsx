@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { BarChart3, Bell, BookMarked, House, LayoutGrid, ListChecks, Newspaper, Plus, User, Users } from 'lucide-react'
@@ -9,6 +10,7 @@ import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { useQuickAdd } from '@/components/quick-add/quick-add-provider'
 import { nomeDaConta, type ContaDoUsuario } from './conta'
+import { rotuloDoContador } from './notificacoes-provider'
 import { SeloDoContador } from './sino'
 
 const PRINCIPAL = [
@@ -25,7 +27,7 @@ const VOCE = [
   { href: '/amigos', label: 'Amigos', Icon: Users },
 ]
 
-function Item({ href, label, Icon, ativo }: (typeof PRINCIPAL)[number] & { ativo: boolean }) {
+function Item({ href, label, Icon, ativo, novos = 0 }: (typeof PRINCIPAL)[number] & { ativo: boolean; novos?: number }) {
   return (
     <Link
       href={href}
@@ -38,12 +40,22 @@ function Item({ href, label, Icon, ativo }: (typeof PRINCIPAL)[number] & { ativo
       <Icon className="size-[18px]" aria-hidden />
       {label}
       {href === '/notificacoes' && <SeloDoContador className="ml-auto" />}
+      {novos > 0 && (
+        <span className="ml-auto text-xs font-semibold text-link tabular-nums">
+          {rotuloDoContador(novos)}
+          <span className="sr-only"> {novos === 1 ? 'post novo' : 'posts novos'}</span>
+        </span>
+      )}
     </Link>
   )
 }
 
-export function AppSidebar({ conta }: { conta: ContaDoUsuario }) {
-  const ativo = itemAtivoNaSidebar(usePathname())
+export function AppSidebar({ conta, novosNoFeed = 0 }: { conta: ContaDoUsuario; novosNoFeed?: number }) {
+  const pathname = usePathname()
+  const ativo = itemAtivoNaSidebar(pathname)
+  // O layout não é refeito a cada navegação: depois de abrir o feed o contador fica zerado.
+  const [viuOFeed, setViuOFeed] = useState(false)
+  if (pathname === '/feed' && !viuOFeed) setViuOFeed(true)
   const { abrir } = useQuickAdd()
   const nome = nomeDaConta(conta)
 
@@ -59,7 +71,7 @@ export function AppSidebar({ conta }: { conta: ContaDoUsuario }) {
       <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2">
         <nav aria-label="Navegação principal" className="flex flex-col gap-0.5">
           {PRINCIPAL.map((l) => (
-            <Item key={l.href} {...l} ativo={ativo === l.href} />
+            <Item key={l.href} {...l} ativo={ativo === l.href} novos={l.href === '/feed' && !viuOFeed && pathname !== '/feed' ? novosNoFeed : 0} />
           ))}
         </nav>
         <nav aria-label="Você" className="flex flex-col gap-0.5">

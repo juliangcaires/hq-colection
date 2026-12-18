@@ -30,7 +30,7 @@ beforeAll(async () => {
     create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
     create role authenticated; create role anon;
   `)
-  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed', '0045_notificacao_amigo_leu', '0046_reacoes', '0047_leitura_antiga_sem_post', '0048_foto_na_leitura_da_serie', '0049_ver_como_amigo']) {
+  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed', '0045_notificacao_amigo_leu', '0046_reacoes', '0047_leitura_antiga_sem_post', '0048_foto_na_leitura_da_serie', '0049_ver_como_amigo', '0050_feed_visto']) {
     await db.exec(readFileSync(path.join(PASTA, `${f}.sql`), 'utf8'))
   }
   await db.exec(`
@@ -6624,6 +6624,55 @@ describe('ver como amigo (migration 0049)', () => {
     await como(OUTRO, async () => {
       expect((await linhas(`select previa_resumo() r`))[0].r).toBeNull()
       expect(await linhas(`select * from previa_itens('colecao')`)).toEqual([])
+    })
+  })
+})
+
+describe('última visita ao feed (migration 0050)', () => {
+  const VISTO_AMIGO = '77777777-7777-7777-7777-777777777777'
+
+  async function como<T>(uid: string, fn: () => Promise<T>): Promise<T> {
+    await db.query(`select set_config('app.uid','${uid}',false)`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const novos = async () => (await db.query<{ n: number }>(`select feed_novos_contar() n`)).rows[0].n
+
+  beforeAll(async () => {
+    await db.query(`reset role`)
+    await db.query(`insert into auth.users values ('${VISTO_AMIGO}') on conflict do nothing`)
+    await db.exec(`delete from amizades; delete from itens; delete from series; delete from perfis;`)
+    await db.query(`set role authenticated`)
+    await db.query(`insert into perfis(user_id, apelido) values ($1, 'ana')`, [U])
+    await como(VISTO_AMIGO, () => db.query(`insert into perfis(user_id, apelido) values ($1, 'edu')`, [VISTO_AMIGO]))
+    const pedido = await como(VISTO_AMIGO, async () => (await db.query<{ id: string }>(`select amizade_solicitar('ana') id`)).rows[0].id)
+    await db.query(`select amizade_responder($1, true)`, [pedido])
+    await como(VISTO_AMIGO, async () => {
+      await db.query(`select feed_configurar(true)`)
+      await db.query(`select item_salvar(null, $1::jsonb, '{}')`, [JSON.stringify({ titulo: 'Lido pelo amigo', tipo: 'hq', estado: 'lido' })])
+    })
+  })
+
+  it('sem visita registrada, nada é contado como novo', async () => {
+    expect(await novos()).toBe(0)
+  })
+
+  it('conta só o que os amigos marcaram depois da visita', async () => {
+    await db.query(`update perfis set feed_visto_em = now() - interval '1 day' where user_id = $1`, [U])
+    expect(await novos()).toBe(1)
+    await db.query(`update perfis set feed_visto_em = now() + interval '1 minute' where user_id = $1`, [U])
+    expect(await novos()).toBe(0)
+  })
+
+  it('os próprios posts não contam, e ninguém marca a visita de outra pessoa', async () => {
+    await como(VISTO_AMIGO, async () => {
+      await db.query(`update perfis set feed_visto_em = now() - interval '1 day' where user_id = $1`, [VISTO_AMIGO])
+      expect(await novos()).toBe(0)
+      const r = await db.query(`update perfis set feed_visto_em = null where user_id = $1`, [U])
+      expect(r.affectedRows).toBe(0)
     })
   })
 })

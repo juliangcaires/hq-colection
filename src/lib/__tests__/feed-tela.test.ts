@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { agruparPorDia, filtrarPosts, melhoresDaSemana, naSuaFilaENoFeed, rotuloDoDia, tituloDoLote, verboDoPost } from '@/lib/feed-tela'
+import { agruparPorDia, fileiraDeAmigos, filtrarPosts, melhoresDaSemana, naSuaFilaENoFeed, rotuloDoDia, tituloDoLote, verboDoPost } from '@/lib/feed-tela'
 import type { PostDoFeed } from '@/lib/feed'
 
 const post = (itemId: string, extra: Partial<PostDoFeed> = {}): PostDoFeed =>
@@ -37,6 +37,23 @@ describe('filtrarPosts', () => {
     expect(ids(filtrarPosts(posts, 'critica'))).toEqual(['a'])
     expect(ids(filtrarPosts(posts, 'eu'))).toEqual(['b'])
     expect(ids(filtrarPosts(posts, 'tudo', 'bruno'))).toEqual(['c'])
+  })
+})
+
+describe('fileiraDeAmigos', () => {
+  const amigos = [
+    { apelido: 'zeca', nome: null, avatarUrl: null },
+    { apelido: 'ana', nome: 'Ana', avatarUrl: null },
+    { apelido: 'bruno', nome: 'Bruno', avatarUrl: null },
+  ]
+  const posts = [post('a', { apelido: 'bruno', marcadoEm: '2026-12-18T10:00:00Z' }), post('b', { apelido: 'ana', marcadoEm: '2026-12-10T10:00:00Z' })]
+
+  it('anel em quem postou depois da visita, e essas pessoas primeiro', () => {
+    expect(fileiraDeAmigos(amigos, posts, '2026-12-15T00:00:00Z').map((a) => [a.nome, a.novo])).toEqual([['Bruno', true], ['Ana', false], ['zeca', false]])
+  })
+
+  it('sem visita registrada não há anel', () => {
+    expect(fileiraDeAmigos(amigos, posts, null).some((a) => a.novo)).toBe(false)
   })
 })
 

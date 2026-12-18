@@ -12,16 +12,19 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { data } = await supabase.auth.getClaims()
   const email = typeof data?.claims.email === 'string' ? data.claims.email : undefined
   const userId = data?.claims.sub
-  const [{ data: perfil }, naoLidas] = userId
-    ? await Promise.all([supabase.from('perfis').select('apelido, nome_exibicao, avatar_url').eq('user_id', userId).maybeSingle(), contarNaoLidas(supabase)])
-    : [{ data: null }, 0]
+  const [{ data: perfil }, naoLidas, novosNoFeed] = userId
+    ? await Promise.all([supabase.from('perfis').select('apelido, nome_exibicao, avatar_url').eq('user_id', userId).maybeSingle(), contarNaoLidas(supabase),
+        // Sem a migration 0050 a função não existe: vale zero.
+        supabase.rpc('feed_novos_contar').then(({ data }) => Number(data ?? 0)),
+      ])
+    : [{ data: null }, 0, 0]
   const conta = { email, apelido: perfil?.apelido ?? null, nome: perfil?.nome_exibicao ?? null, avatarUrl: perfil?.avatar_url ?? null }
 
   return (
     <NotificacoesProvider inicial={naoLidas}>
       <QuickAddProvider>
         <div className="flex min-h-screen">
-          <AppSidebar conta={conta} />
+          <AppSidebar conta={conta} novosNoFeed={novosNoFeed} />
           <div className="flex min-w-0 flex-1 flex-col">
             <AppHeader />
             <main className="mx-auto w-full max-w-[1160px] flex-1 px-5 pt-3 pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+16px)] lg:px-10 lg:py-7">
