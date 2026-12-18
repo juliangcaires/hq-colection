@@ -7,6 +7,7 @@ import { Check, Pencil, RotateCcw, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { OpcaoLeituraAntiga } from '@/components/itens/opcao-leitura-antiga'
 import { adicionarLeitura, editarLeitura, removerLeitura } from '@/app/(app)/itens/leituras-actions'
 import { dataBr } from '@/lib/diario'
 import type { LeituraDoItem } from '@/lib/leituras'
@@ -20,6 +21,7 @@ export function LeiturasDoItem({ itemId, leituras, hoje }: { itemId: string; lei
   const router = useRouter()
   const [pendente, startTransition] = useTransition()
   const [novaAberta, setNovaAberta] = useState(false)
+  const [antiga, setAntiga] = useState(false)
   const [dataNova, setDataNova] = useState(hoje)
   const [editando, setEditando] = useState<string | null>(null)
   const [dataEdicao, setDataEdicao] = useState('')
@@ -39,7 +41,8 @@ export function LeiturasDoItem({ itemId, leituras, hoje }: { itemId: string; lei
   }
 
   const reli = (data?: string) =>
-    executar(() => adicionarLeitura(itemId, data), 'Leitura registrada.', () => {
+    executar(() => adicionarLeitura(itemId, data, antiga), 'Leitura registrada.', () => {
+      setAntiga(false)
       setNovaAberta(false)
       setDataNova(hoje)
     })
@@ -59,6 +62,9 @@ export function LeiturasDoItem({ itemId, leituras, hoje }: { itemId: string; lei
           </Button>
         </div>
       </div>
+
+      {/* Vale para "Reli hoje" e para "Outra data". */}
+      <OpcaoLeituraAntiga marcada={antiga} onMudar={setAntiga} desabilitado={pendente} />
 
       {novaAberta && (
         <div className="flex flex-wrap items-center gap-2">

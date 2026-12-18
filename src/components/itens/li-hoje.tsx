@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { buscarVolumesParaLiHoje, registrarLeiturasEmLote } from '@/app/(app)/itens/actions'
+import { OpcaoLeituraAntiga } from '@/components/itens/opcao-leitura-antiga'
 import { FUSO_DO_APP, hojeIso } from '@/lib/datas'
 import {
   avaliacaoVazia,
@@ -65,6 +66,7 @@ export function LiHoje({ className }: { className?: string }) {
   const [erroBusca, setErroBusca] = useState<string | null>(null)
   const [selecionados, setSelecionados] = useState<VolumeDoLote[]>([])
   const [data, setData] = useState('')
+  const [antiga, setAntiga] = useState(false)
   const [hoje, setHoje] = useState('')
   const [indice, setIndice] = useState(0)
   const [avaliacoes, setAvaliacoes] = useState<Record<string, AvaliacaoDoVolume>>({})
@@ -102,6 +104,7 @@ export function LiHoje({ className }: { className?: string }) {
     setAvaliacoes({})
     descartarFotos()
     setIndice(0)
+    setAntiga(false)
     setAberto(true)
     void buscar('')
   }
@@ -183,7 +186,7 @@ export function LiHoje({ className }: { className?: string }) {
     startGravacao(async () => {
       try {
         const r = desembrulhar(
-          await registrarLeiturasEmLote({ data, itens: montarItensDoLote(selecionados.map((v) => v.id), avs) })
+          await registrarLeiturasEmLote({ data, itens: montarItensDoLote(selecionados.map((v) => v.id), avs), semPost: antiga })
         )
         // Leituras gravadas; agora as fotos, uma de cada vez (cada uma já reduzida no navegador).
         const falharam: string[] = []
@@ -315,6 +318,7 @@ export function LiHoje({ className }: { className?: string }) {
                 <Label htmlFor={idData}>Data da leitura (a mesma para todos)</Label>
                 <Input id={idData} type="date" className="h-11" value={data} max={hoje || undefined} onChange={(e) => setData(e.target.value)} />
                 {!dataOk && <p className="text-xs text-destructive">Escolha uma data que não seja no futuro.</p>}
+                <OpcaoLeituraAntiga marcada={antiga} onMudar={setAntiga} />
               </div>
 
               <DialogFooter>
@@ -386,6 +390,7 @@ export function LiHoje({ className }: { className?: string }) {
                     <Label htmlFor={idData}>Data da leitura (a mesma para os {total})</Label>
                     <Input id={idData} type="date" className="h-11" value={data} max={hoje || undefined} onChange={(e) => setData(e.target.value)} />
                     {!dataOk && <p className="text-xs text-destructive">Escolha uma data que não seja no futuro.</p>}
+                    <OpcaoLeituraAntiga marcada={antiga} onMudar={setAntiga} desabilitado={gravando} />
                   </div>
                 )}
 

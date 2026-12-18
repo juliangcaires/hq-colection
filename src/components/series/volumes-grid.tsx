@@ -10,6 +10,7 @@ import { ItemCard } from '@/components/itens/item-card'
 import { removerItensDaSerie } from '@/app/(app)/series/actions'
 import { desmarcarLidoEmLote, marcarLidoEmLote } from '@/app/(app)/itens/actions'
 import { MarcarLidoDialog } from '@/components/itens/marcar-lido-dialog'
+import { OpcaoLeituraAntiga } from '@/components/itens/opcao-leitura-antiga'
 import { AdquirirDialog } from '@/components/itens/adquirir-button'
 import { ACaminhoDialog } from '@/components/itens/a-caminho-dialog'
 import { ChegouButton } from '@/components/itens/chegou-button'
@@ -64,6 +65,8 @@ export function VolumesGrid({
   const [adquirindo, setAdquirindo] = useState(false)
   const [marcandoACaminho, setMarcandoACaminho] = useState(false)
   const [avaliando, setAvaliando] = useState(false)
+  // Leitura antiga (0047), para a marcação direta de 2+ volumes; com um só, a opção está no diálogo.
+  const [antiga, setAntiga] = useState(false)
   const [isPending, startTransition] = useTransition()
   const de = `/serie/${serieId}`
 
@@ -77,6 +80,7 @@ export function VolumesGrid({
   }
 
   function sairDaSelecao() {
+    setAntiga(false)
     setSelecionando(false)
     setSelecionados(new Set())
   }
@@ -100,7 +104,7 @@ export function VolumesGrid({
     }
     startTransition(async () => {
       try {
-        const n = desembrulhar(await marcarLidoEmLote(Array.from(selecionados)))
+        const n = desembrulhar(await marcarLidoEmLote(Array.from(selecionados), undefined, antiga))
         toast.success(`${n} volume(s) marcados como lidos`)
         sairDaSelecao()
         router.refresh()
@@ -186,6 +190,7 @@ export function VolumesGrid({
           >
             Marcar como lido
           </Button>
+          {todosComprados && selecionados.size > 1 && <OpcaoLeituraAntiga marcada={antiga} onMudar={setAntiga} desabilitado={isPending} />}
           <Button
             variant="outline"
             className="h-11"

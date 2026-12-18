@@ -39,22 +39,28 @@ async function jaTemNaData(supabase: Awaited<ReturnType<typeof createClient>>, i
   return (achadas ?? []).length > 0
 }
 
-/** "Reli": registra uma nova leitura (hoje, se a data não vier). Vale para o volume normal quando o item é variante. */
-async function adicionarLeituraImpl(itemId: string, data?: string) {
+/**
+ * "Reli": registra uma nova leitura (hoje, se a data não vier). Vale para o volume normal quando o item é variante.
+ * `leituraAntiga`: entra no histórico sem criar post no feed (0047).
+ */
+async function adicionarLeituraImpl(itemId: string, data?: string, leituraAntiga?: boolean) {
+  const semPost = z.boolean().optional().parse(leituraAntiga) === true
   const id = idSchema.parse(itemId)
   const { supabase, userId } = await contexto()
   const dia = validarDataDeLeitura(data || hojeIso(FUSO_DO_APP), hojeIso(FUSO_DO_APP))
   const alvo = await alvoDasLeituras(supabase, id)
   if (alvo.estado !== 'lido') throw new ErroDeNegocio('Só dá para registrar leitura de um volume marcado como lido.')
   if (await jaTemNaData(supabase, alvo.id, dia)) throw new ErroDeNegocio('Já existe uma leitura nessa data.')
-  const { error } = await supabase.from('leituras').insert({ item_id: alvo.id, user_id: userId, lido_em: dia })
+  const { error } = await supabase
+    .from('leituras')
+    .insert({ item_id: alvo.id, user_id: userId, lido_em: dia, ...(semPost && { sem_post: true }) })
   if (error) lancarErroRpc(error)
-  await avisarLeituraPorPush(supabase, alvo.id)
+  if (!semPost) await avisarLeituraPorPush(supabase, alvo.id)
   revalidar(id)
   revalidar(alvo.id)
 }
-export async function adicionarLeitura(itemId: string, data?: string) {
-  return executar(() => adicionarLeituraImpl(itemId, data))
+export async function adicionarLeitura(itemId: string, data?: string, leituraAntiga?: boolean) {
+  return executar(() => adicionarLeituraImpl(itemId, data, leituraAntiga))
 }
 
 async function editarLeituraImpl(itemId: string, leituraId: string, data: string) {
