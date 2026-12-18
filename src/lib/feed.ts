@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { urlPublicaDeCapa } from '@/lib/supabase/capas'
 import { ARQUIVO_DE_CAPA, rotuloDeVolume } from '@/lib/vitrine'
+import { urlDaFotoDaSerieNoFeed, urlDaFotoDoFeed } from '@/lib/foto-critica'
 import type { TipoObra } from '@/lib/types'
 import { carregarReacoes, type ReacoesDoAlvo } from '@/lib/reacoes'
 
@@ -91,6 +92,12 @@ export type PostDoFeed = {
   fotoItem: string | null
   fotoVersao: string | null
   fotoSpoiler: boolean
+  /**
+   * Foto da leitura da série (0048): só no card que junta 2 ou mais volumes dela. Tem a frente sobre a foto de volume.
+   * Nulos sem foto visível e sem a migration.
+   */
+  serieFotoVersao: string | null
+  serieFotoSpoiler: boolean
 }
 
 /** Item tirado do feed que ainda pode voltar (0031): um por post original (série + dia). */
@@ -195,6 +202,8 @@ export async function carregarFeed(supabase: Cliente, antes: string | null = nul
     fotoItem: (r.foto_item as string | null) ?? null,
     fotoVersao: (r.foto_versao as string | null) ?? null,
     fotoSpoiler: r.foto_spoiler === true,
+    serieFotoVersao: (r.serie_foto_versao as string | null) ?? null,
+    serieFotoSpoiler: r.serie_foto_spoiler === true,
   }))
 }
 
@@ -263,6 +272,52 @@ export function reinserirPost(posts: PostDoFeed[], post: PostDoFeed): PostDoFeed
   const lista = [...posts]
   lista.splice(i === -1 ? lista.length : i, 0, post)
   return lista
+}
+
+/** O card que junta volumes de uma série (o que mostra nota, crítica e foto DA SÉRIE). Lote e releitura não são. */
+export function ehCardDeSerie(post: Pick<PostDoFeed, 'qtd' | 'releitura' | 'loteItens'>): boolean {
+  return !post.releitura && post.qtd > 1 && !ehPostDeLote(post)
+}
+
+/** A foto do corpo do card: a da série, se houver; senão a de um volume. O card de lote mostra as fotos por volume. */
+export function fotoDoCard(
+  post: Pick<PostDoFeed, 'qtd' | 'releitura' | 'loteItens' | 'itemId' | 'fotoItem' | 'fotoVersao' | 'fotoSpoiler' | 'serieFotoVersao' | 'serieFotoSpoiler'>
+): { src: string; spoiler: boolean } | null {
+  if (!post.releitura && ehPostDeLote(post)) return null
+  const daSerie = ehCardDeSerie(post) ? urlDaFotoDaSerieNoFeed(post.itemId, post.serieFotoVersao) : null
+  if (daSerie) return { src: daSerie, spoiler: post.serieFotoSpoiler }
+  const doVolume = post.fotoItem ? urlDaFotoDoFeed(post.fotoItem, post.fotoVersao) : null
+  return doVolume ? { src: doVolume, spoiler: post.fotoSpoiler } : null
+}
+
+/**
+ * Resultado de uma edição de foto pelo lápis. `versao` é o que o FEED pode mostrar: null se a foto saiu ou se a
+ * privacidade a esconde. `item` vale para o volume; `serie`, para o card da série de onde veio o lápis.
+ */
+export type MudancaDeFoto = { alvo: 'volume' | 'serie'; itemId: string; versao: string | null; spoiler: boolean }
+
+/** Aplica a foto nova nos posts já carregados, sem recarregar (nem reordenar) o feed. */
+export function aplicarFotoNosPosts(posts: PostDoFeed[], m: MudancaDeFoto): PostDoFeed[] {
+  if (m.alvo === 'serie') {
+    // O post não traz o id da série: o nome (único nas minhas séries na prática) e o tipo identificam os cards dela.
+    const origem = posts.find((p) => p.proprio && p.itemId === m.itemId && ehCardDeSerie(p))
+    if (!origem) return posts
+    return posts.map((p) =>
+      p === origem || (p.proprio && ehCardDeSerie(p) && origem.serieNome !== null && p.serieNome === origem.serieNome && p.tipo === origem.tipo)
+        ? { ...p, serieFotoVersao: m.versao, serieFotoSpoiler: m.spoiler }
+        : p
+    )
+  }
+  return posts.map((p) => {
+    if (!p.proprio) return p
+    if (!p.releitura && ehPostDeLote(p)) {
+      if (!p.loteItens.some((v) => v.itemId === m.itemId)) return p
+      return { ...p, loteItens: p.loteItens.map((v) => (v.itemId === m.itemId ? { ...v, fotoVersao: m.versao, fotoSpoiler: m.spoiler } : v)) }
+    }
+    const doItem = (p.releitura || p.qtd === 1) && p.itemId === m.itemId
+    if (!doItem && p.fotoItem !== m.itemId) return p
+    return { ...p, fotoItem: m.versao ? m.itemId : null, fotoVersao: m.versao, fotoSpoiler: m.versao ? m.spoiler : false }
+  })
 }
 
 export async function carregarComentarios(supabase: Cliente, itemId: string): Promise<ComentarioDoFeed[]> {

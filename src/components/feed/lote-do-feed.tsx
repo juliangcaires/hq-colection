@@ -1,11 +1,12 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import Image from 'next/image'
 import { ChevronDown } from 'lucide-react'
 import { Estrelas } from '@/components/ui/estrelas'
 import { CriticaSpoiler } from '@/components/ui/critica-spoiler'
-import { avaliacaoDoPost, tituloDoPost, urlDeCapaDoVolumeDoLote, type PostDoFeed, type VolumeDoLoteNoFeed } from '@/lib/feed'
+import { avaliacaoDoPost, tituloDoPost, urlDeCapaDoVolumeDoLote, type MudancaDeFoto, type PostDoFeed, type VolumeDoLoteNoFeed } from '@/lib/feed'
+import { EditarFotoDoPost } from '@/components/feed/editar-foto-do-post'
 import { formatarNota } from '@/lib/nota'
 import { urlDaFotoDoFeed } from '@/lib/foto-critica'
 import { FotoDaCritica } from '@/components/feed/foto-da-critica'
@@ -34,8 +35,7 @@ function FotoDoVolume({ volume, proprio }: { volume: VolumeDoLoteNoFeed; proprio
  * Corpo do card de lote do "Li hoje" (0035): as capas dos volumes lidos juntos e, recolhida por padrão, a lista com título,
  * série, nota e crítica de cada um. A visibilidade (nota só entre amigos, spoiler fechado) já vem decidida pelo banco.
  */
-export function LoteDoFeed({ post, volumes }: { post: Pick<PostDoFeed, 'qtd' | 'proprio' | 'notaMedia' | 'avaliados' | 'nota' | 'critica' | 'criticaSpoiler' | 'criticaGrupo' | 'criticaGrupoSpoiler' | 'criticaGrupoVolume' | 'serieNota' | 'serieCritica'>; volumes: VolumeDoLoteNoFeed[] }) {
-  const [aberto, setAberto] = useState(false)
+export function LoteDoFeed({ post, volumes, aberto, onAberto, onFoto }: { post: Pick<PostDoFeed, 'qtd' | 'proprio' | 'notaMedia' | 'avaliados' | 'nota' | 'critica' | 'criticaSpoiler' | 'criticaGrupo' | 'criticaGrupoSpoiler' | 'criticaGrupoVolume' | 'serieNota' | 'serieCritica'>; volumes: VolumeDoLoteNoFeed[]; aberto: boolean; onAberto: (aberto: boolean) => void; onFoto?: (mudanca: MudancaDeFoto) => void }) {
   const idLista = useId()
   const total = volumes.length
   const av = avaliacaoDoPost({ ...post, qtd: total, serieNota: null, serieCritica: null })
@@ -69,7 +69,7 @@ export function LoteDoFeed({ post, volumes }: { post: Pick<PostDoFeed, 'qtd' | '
         type="button"
         aria-expanded={aberto}
         aria-controls={idLista}
-        onClick={() => setAberto((v) => !v)}
+        onClick={() => onAberto(!aberto)}
         className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-border bg-surface-2 px-3 text-left text-sm text-foreground hover:bg-white/[0.04] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
       >
         <span>
@@ -96,7 +96,18 @@ export function LoteDoFeed({ post, volumes }: { post: Pick<PostDoFeed, 'qtd' | '
                   </div>
                 )}
                 {v.critica && <CriticaSpoiler texto={v.critica} spoiler={v.criticaSpoiler} proprio={post.proprio} textoClassName="text-xs" />}
-                <FotoDoVolume volume={v} proprio={post.proprio} />
+                <FotoDoVolume key={v.fotoVersao} volume={v} proprio={post.proprio} />
+                {post.proprio && onFoto && (
+                  <EditarFotoDoPost
+                    itemId={v.itemId}
+                    alvo="volume"
+                    titulo={tituloDoPost({ serieNome: v.serieNome, titulo: v.titulo, numeroVolume: v.numeroVolume, qtd: 1 })}
+                    onFoto={onFoto}
+                    className="self-start"
+                  >
+                    {v.fotoVersao ? 'Editar foto' : 'Adicionar foto'}
+                  </EditarFotoDoPost>
+                )}
               </div>
             </li>
           ))}
