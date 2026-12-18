@@ -30,7 +30,7 @@ beforeAll(async () => {
     create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
     create role authenticated; create role anon;
   `)
-  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed', '0045_notificacao_amigo_leu', '0046_reacoes']) {
+  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed', '0045_notificacao_amigo_leu', '0046_reacoes', '0047_leitura_antiga_sem_post']) {
     await db.exec(readFileSync(path.join(PASTA, `${f}.sql`), 'utf8'))
   }
   await db.exec(`
@@ -6187,4 +6187,208 @@ describe('reações: backfill das curtidas de antes (0046)', () => {
     }
     await velho.close()
   }, 60_000)
+})
+
+describe('leitura antiga: registrar sem publicar no feed (migration 0047)', () => {
+  // Ana (U) registra; Beto é amigo.
+  const como = async <T,>(uid: string, fn: () => Promise<T>): Promise<T> => {
+    await db.query(`select set_config('app.uid','${uid}',false)`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const admin = async (sql: string) => {
+    await db.query(`reset role`)
+    try {
+      return (await db.exec(sql)).at(-1)!.rows as Record<string, unknown>[]
+    } finally {
+      await db.query(`set role authenticated`)
+    }
+  }
+  const salvar = async (id: string | null, dados: object) =>
+    (await db.query<{ id: string }>(`select item_salvar($1, $2::jsonb, '{}') id`, [id, JSON.stringify({ tipo: 'hq', prioridade: 0, ...dados })])).rows[0].id
+  const comprado = (titulo: string) => salvar(null, { titulo, estado: 'comprado' })
+  const marcarAntiga = (id: string, critica = 'Boa', nota = 4) =>
+    db.query(`update itens set estado = 'lido', nota = $2, critica = $3, feed_sem_post = true where id = $1`, [id, nota, critica])
+  const marcar = (id: string) => db.query(`update itens set estado = 'lido' where id = $1`, [id])
+  const reler = (id: string, data: string, semPost = false) =>
+    db.query(`insert into leituras(item_id, user_id, lido_em, sem_post) values ($1, $2, $3, $4)`, [id, U, data, semPost])
+  type Post = { item_id: string; releitura: boolean; critica: string | null; marcado_em: string; qtd: number }
+  const feed = (uid: string = OUTRO) => como(uid, async () => (await db.query<Post>(`select * from feed_listar()`)).rows)
+  const tirados = async () => (await db.query(`select * from feed_ocultos_listar()`)).rows
+  const avisos = () => admin(`select * from notificacoes where tipo = 'leitura'`)
+  const itemDe = async (id: string) =>
+    (await db.query<{ estado: string; lido_em: string | null; lido_marcado_em: string | null; nota: string | null; critica: string | null; feed_oculto: boolean; feed_sem_post: boolean }>(
+      `select estado, lido_em::text, lido_marcado_em, nota, critica, feed_oculto, feed_sem_post from itens where id = $1`,
+      [id]
+    )).rows[0]
+  const limpar = () => admin(`delete from itens; delete from series; delete from notificacoes`)
+
+  beforeAll(async () => {
+    await admin(`
+      delete from notificacoes; delete from amizades; delete from listas; delete from itens; delete from series; delete from perfis;
+      insert into perfis(user_id, apelido, nome_exibicao) values ('${U}', 'ana', 'Ana'), ('${OUTRO}', 'beto', 'Beto');
+    `)
+    const id = await como(OUTRO, async () => (await db.query<{ id: string }>(`select amizade_solicitar('ana') id`)).rows[0].id)
+    await db.query(`select amizade_responder($1, true)`, [id])
+    await db.query(`select feed_configurar(true)`)
+    await db.query(`select amigos_escopo_atualizar('{colecao,lidos,notas_criticas}')`)
+    await limpar()
+  })
+
+  it('10 leituras antigas com nota e crítica: nada no feed, nos tirados nem nos avisos; nota e crítica ficam', async () => {
+    await limpar()
+    const ids: string[] = []
+    for (let n = 1; n <= 10; n++) {
+      const id = await comprado(`Antigo ${n}`)
+      await marcarAntiga(id, `Crítica ${n}`)
+      ids.push(id)
+    }
+    expect(await feed()).toEqual([])
+    expect(await feed(U)).toEqual([])
+    expect(await tirados()).toEqual([])
+    expect(await avisos()).toEqual([])
+    for (const id of ids) expect(await itemDe(id)).toMatchObject({ estado: 'lido', lido_marcado_em: null, feed_oculto: false })
+    const doAmigo = await como(OUTRO, async () => (await db.query<{ critica: string | null }>(`select critica from amigo_itens('ana', 'lidos')`)).rows)
+    expect(doAmigo.filter((r) => r.critica?.startsWith('Crítica '))).toHaveLength(10)
+    // Página pública (link): as 10 com nota e crítica.
+    const token = (await db.query<{ t: string }>(`select compartilhamento_gerar('{colecao,lidos,notas_criticas}') t`)).rows[0].t
+    const publico = (await db.query<{ critica: string | null; nota: string | null }>(`select critica, nota from link_itens($1, 'lidos')`, [token])).rows
+    expect(publico.filter((r) => r.critica?.startsWith('Crítica ') && Number(r.nota) === 4)).toHaveLength(10)
+    const leituras = (await db.query<{ n: number }>(`select count(*)::int n from leituras`)).rows[0].n
+    expect(leituras).toBe(10)
+  })
+
+  it('sem a opção o post aparece; desmarcar e marcar de novo sem a opção publica', async () => {
+    await limpar()
+    const id = await comprado('Volta')
+    await marcarAntiga(id)
+    await db.query(`update itens set estado = 'comprado' where id = $1`, [id])
+    expect((await itemDe(id)).feed_sem_post).toBe(false)
+    await marcar(id)
+    expect((await feed()).map((p) => p.item_id)).toEqual([id])
+    expect(await avisos()).toHaveLength(1)
+  })
+
+  it('editar nota, crítica e data depois não cria post', async () => {
+    await limpar()
+    const id = await comprado('Editada')
+    await marcarAntiga(id)
+    await salvar(id, { titulo: 'Editada', estado: 'lido', nota: 5, critica: 'Nova', lido_em: '2020-01-02' })
+    expect(await feed()).toEqual([])
+    expect(await avisos()).toEqual([])
+    expect(await itemDe(id)).toMatchObject({ lido_marcado_em: null, critica: 'Nova', lido_em: '2020-01-02' })
+  })
+
+  it('post visível: editar a avaliação atualiza no lugar, sem trocar o carimbo', async () => {
+    await limpar()
+    const id = await comprado('No lugar')
+    await marcar(id)
+    const [antes] = await feed()
+    await salvar(id, { titulo: 'No lugar', estado: 'lido', nota: 3, critica: 'Depois' })
+    const [depois] = await feed()
+    expect(depois).toMatchObject({ item_id: id, critica: 'Depois' })
+    expect(depois.marcado_em).toEqual(antes.marcado_em)
+  })
+
+  it('releitura antiga não publica e não esconde o post que já existe; a releitura seguinte publica', async () => {
+    await limpar()
+    const id = await comprado('Relida')
+    await marcar(id)
+    await reler(id, '2019-05-05', true)
+    let posts = await feed()
+    expect(posts.map((p) => p.releitura)).toEqual([false])
+    expect(await tirados()).toEqual([])
+    await reler(id, '2021-05-05')
+    posts = await feed()
+    expect(posts.map((p) => p.releitura).sort()).toEqual([false, true])
+  })
+
+  it('volume só com leitura antiga: curtir e reagir não alcançam; "Reli" normal publica', async () => {
+    await limpar()
+    const id = await comprado('Só antiga')
+    await marcarAntiga(id)
+    await reler(id, '2018-01-01', true)
+    await como(OUTRO, () => expect(db.query(`select feed_reagir($1, 'fogo')`, [id])).rejects.toThrow('item_nao_encontrado'))
+    await reler(id, '2022-01-01')
+    expect((await feed()).map((p) => [p.item_id, p.releitura])).toEqual([[id, true]])
+  })
+
+  it('item criado já como lido pelo formulário respeita a opção', async () => {
+    await limpar()
+    const id = await salvar(null, { titulo: 'Direto', estado: 'lido', critica: 'x', feed_sem_post: true })
+    expect(await feed()).toEqual([])
+    expect((await itemDe(id)).lido_marcado_em).toBeNull()
+    // Editar sem a chave mantém.
+    await salvar(id, { titulo: 'Direto', estado: 'lido', critica: 'y' })
+    expect((await itemDe(id)).feed_sem_post).toBe(true)
+    expect(await feed()).toEqual([])
+  })
+
+  it('crítica privada em leitura antiga não sai para o amigo', async () => {
+    await limpar()
+    const id = await salvar(null, { titulo: 'Segredo', estado: 'lido', critica: 'só minha', critica_privada: true, feed_sem_post: true })
+    const doAmigo = await como(OUTRO, async () => (await db.query<{ id: string; critica: string | null }>(`select id, critica from amigo_itens('ana', 'lidos')`)).rows)
+    expect(doAmigo).toEqual([{ id, critica: null }])
+    const token = (await db.query<{ t: string }>(`select compartilhamento_gerar('{colecao,lidos,notas_criticas}') t`)).rows[0].t
+    expect((await db.query<{ critica: string | null }>(`select critica from link_itens($1, 'lidos')`, [token])).rows).toEqual([{ critica: null }])
+    expect(await feed()).toEqual([])
+  })
+
+  it('série inteira com a opção: nenhum post; volumes com nota e crítica da série; avaliar depois não publica', async () => {
+    await limpar()
+    const serie = (await db.query<{ id: string }>(`insert into series(user_id, nome, tipo) values ($1, 'Antiga', 'hq') returning id`, [U])).rows[0].id
+    for (let n = 1; n <= 3; n++) await salvar(null, { titulo: `v${n}`, estado: 'comprado', serie_id: serie, numero_volume: n })
+    await db.query(`select serie_marcar_lida($1, 4.5, 'Ótima', 'serie_e_sem_nota', true, true)`, [serie])
+    expect(await feed()).toEqual([])
+    expect(await avisos()).toEqual([])
+    const vols = (await db.query<{ estado: string; critica: string; nota: string }>(`select estado, critica, nota from itens where serie_id = $1`, [serie])).rows
+    expect(vols.map((v) => [v.estado, v.critica, Number(v.nota)])).toEqual(Array(3).fill(['lido', 'Ótima', 4.5]))
+    await db.query(`select serie_marcar_lida($1, 2, 'Mudei', 'serie_e_todos', false)`, [serie])
+    expect(await feed()).toEqual([])
+    expect(await avisos()).toEqual([])
+  })
+
+  it('série inteira sem a opção (chamada do app antigo, 5 parâmetros) continua agrupada', async () => {
+    await limpar()
+    const serie = (await db.query<{ id: string }>(`insert into series(user_id, nome, tipo) values ($1, 'Normal', 'hq') returning id`, [U])).rows[0].id
+    for (let n = 1; n <= 3; n++) await salvar(null, { titulo: `v${n}`, estado: 'comprado', serie_id: serie, numero_volume: n })
+    await db.query(`select serie_marcar_lida(p_serie := $1, p_nota := null, p_critica := null, p_modo := 'serie', p_marcar_lidos := true)`, [serie])
+    expect((await feed()).map((p) => p.qtd)).toEqual([3])
+  })
+
+  it('"Li hoje" com a opção: nenhum post nem lote; sem a opção, card de lote', async () => {
+    await limpar()
+    const a = await comprado('A')
+    const b = await comprado('B')
+    await db.query(`select itens_marcar_lidos_lote('2020-03-03', $1::jsonb, true)`, [JSON.stringify([{ item_id: a, nota: 4, critica: 'ca' }, { item_id: b }])])
+    expect(await feed()).toEqual([])
+    expect(await avisos()).toEqual([])
+    expect((await db.query<{ n: number }>(`select count(*)::int n from itens where feed_lote_id is not null`)).rows[0].n).toBe(0)
+    const c = await comprado('C')
+    const d = await comprado('D')
+    await db.query(`select itens_marcar_lidos_lote(null, $1::jsonb)`, [JSON.stringify([{ item_id: c }, { item_id: d }])])
+    expect((await feed()).map((p) => p.qtd)).toEqual([2])
+  })
+
+  it('exemplar que acompanha a leitura antiga não publica ao ser desvinculado', async () => {
+    await limpar()
+    const principal = await comprado('Principal')
+    const variante = await comprado('Variante')
+    await db.query(`select item_definir_variante($1, $2)`, [variante, principal])
+    await marcarAntiga(principal)
+    await db.query(`select item_definir_variante($1, null)`, [variante])
+    expect((await itemDe(variante)).lido_marcado_em).toBeNull()
+    expect(await feed()).toEqual([])
+  })
+
+  it('o anônimo não executa as assinaturas novas', async () => {
+    const r = await admin(`
+      select bool_or(has_function_privilege('anon', f, 'execute')) as algum
+        from unnest(array['serie_marcar_lida(uuid,numeric,text,text,boolean,boolean)', 'itens_marcar_lidos_lote(date,jsonb,boolean)']) f
+    `)
+    expect(r[0].algum).toBe(false)
+  })
 })
