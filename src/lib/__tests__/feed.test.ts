@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { avaliacaoDoPost, carregarFeed, ehPostDeLote, urlDeCapaDoVolumeDoLote, carregarOcultos, chaveDoPost, frasesDoResumo, reinserirPost, tempoRelativo, tituloDoPost, urlDeCapaDoFeed, type PostDoFeed } from '@/lib/feed'
+import { avaliacaoDoPost, carregarFeed, ehPostDeLote, urlDeCapaDoVolumeDoLote, carregarOcultos, chaveDoPost, aplicarFotoNosPosts, fotoDoCard, frasesDoResumo, reinserirPost, tempoRelativo, tituloDoPost, urlDeCapaDoFeed, type PostDoFeed } from '@/lib/feed'
 
 describe('tituloDoPost', () => {
   const base = { serieNome: 'Berserk', titulo: 'Berserk 3', numeroVolume: 3, qtd: 1 }
@@ -209,5 +209,53 @@ describe('card de lote do "Li hoje" (0035)', () => {
   it('a nota do card é a média dos volumes avaliados (a série não entra: são várias)', () => {
     const a = avaliacaoDoPost({ qtd: 3, nota: 4, critica: null, criticaSpoiler: false, notaMedia: 4.25, avaliados: 2, criticaGrupo: null, criticaGrupoSpoiler: false, criticaGrupoVolume: null, serieNota: null, serieCritica: null })
     expect(a).toMatchObject({ nota: 4.25, rotuloNota: 'Média de 2 volumes' })
+  })
+})
+
+describe('foto da leitura da série no card (0048) e edição pelo lápis', () => {
+  const ITEM = '22222222-2222-4222-8222-222222222222'
+  const OUTRO_ITEM = '33333333-3333-4333-8333-333333333333'
+  const DA_SERIE = '44444444-4444-4444-8444-444444444444-resenha-1734000000000.webp'
+  const DO_VOLUME = `${ITEM}-resenha-1734000000000.webp`
+  const carregar = async (...linhas: object[]) => {
+    const rpc = vi.fn(async (nome: string) => ({
+      data: nome === 'feed_listar' ? linhas.map((l) => ({ item_id: ITEM, titulo: 'T', tipo: 'hq', marcado_em: '2026-12-18T12:00:00Z', proprio: true, serie_nome: 'S', qtd: 1, ...l })) : [],
+      error: null,
+    }))
+    return carregarFeed({ rpc } as never)
+  }
+
+  it('no card da série a foto dela vem antes da do volume; sem ela, fica como antes', async () => {
+    const [comSerie, semSerie, umVolume] = await carregar(
+      { qtd: 3, serie_foto_versao: DA_SERIE, serie_foto_spoiler: true, foto_item: ITEM, foto_versao: DO_VOLUME },
+      { qtd: 3, foto_item: ITEM, foto_versao: DO_VOLUME },
+      { qtd: 1, serie_foto_versao: DA_SERIE },
+    )
+    expect(fotoDoCard(comSerie)).toEqual({ src: `/feed/foto-serie/${ITEM}?v=${DA_SERIE}`, spoiler: true })
+    expect(fotoDoCard(semSerie)).toEqual({ src: `/feed/foto/${ITEM}?v=${DO_VOLUME}`, spoiler: false })
+    expect(fotoDoCard(umVolume)).toBeNull()
+  })
+
+  it('volume: põe e tira a foto sem mexer na ordem nem nos posts dos outros', async () => {
+    const posts = await carregar({}, { item_id: OUTRO_ITEM }, { proprio: false })
+    const com = aplicarFotoNosPosts(posts, { alvo: 'volume', itemId: ITEM, versao: DO_VOLUME, spoiler: true })
+    expect(com.map((p) => [p.itemId, p.fotoVersao])).toEqual([[ITEM, DO_VOLUME], [OUTRO_ITEM, null], [ITEM, null]])
+    expect(com[0]).toMatchObject({ fotoItem: ITEM, fotoSpoiler: true, marcadoEm: posts[0].marcadoEm })
+    const sem = aplicarFotoNosPosts(com, { alvo: 'volume', itemId: ITEM, versao: null, spoiler: false })
+    expect(sem[0]).toMatchObject({ fotoItem: null, fotoVersao: null })
+  })
+
+  it('série: vale para os cards dela e não para o post de um volume', async () => {
+    const posts = await carregar({ qtd: 2 }, { item_id: OUTRO_ITEM, qtd: 3 }, { item_id: 'um', qtd: 1 })
+    const r = aplicarFotoNosPosts(posts, { alvo: 'serie', itemId: ITEM, versao: DA_SERIE, spoiler: false })
+    expect(r.map((p) => p.serieFotoVersao)).toEqual([DA_SERIE, DA_SERIE, null])
+  })
+
+  it('card de lote: muda só o volume editado', async () => {
+    const vol = (id: string) => ({ item_id: id, titulo: id })
+    const posts = await carregar({ qtd: 2, lote_id: 'l', lote_itens: [vol(ITEM), vol(OUTRO_ITEM)] })
+    const r = aplicarFotoNosPosts(posts, { alvo: 'volume', itemId: OUTRO_ITEM, versao: DO_VOLUME, spoiler: false })
+    expect(r[0].loteItens!.map((v) => v.fotoVersao)).toEqual([null, DO_VOLUME])
+    expect(fotoDoCard(r[0])).toBeNull()
   })
 })

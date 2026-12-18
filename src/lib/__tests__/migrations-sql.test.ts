@@ -30,7 +30,7 @@ beforeAll(async () => {
     create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
     create role authenticated; create role anon;
   `)
-  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed', '0045_notificacao_amigo_leu', '0046_reacoes', '0047_leitura_antiga_sem_post']) {
+  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed', '0045_notificacao_amigo_leu', '0046_reacoes', '0047_leitura_antiga_sem_post', '0048_foto_na_leitura_da_serie']) {
     await db.exec(readFileSync(path.join(PASTA, `${f}.sql`), 'utf8'))
   }
   await db.exec(`
@@ -5124,8 +5124,8 @@ describe('"Li hoje": lote de leituras e card único no feed (migration 0035)', (
       expect(rows).toHaveLength(0)
       const r = await db.query(`select * from feed_listar() limit 1`)
       const nomes = r.fields.map((f) => f.name)
-      // 0043 acrescentou as colunas da foto da crítica, também no fim.
-      expect(nomes.slice(-7)).toEqual(['capa_destaque', 'capa_destaque_item', 'lote_id', 'lote_itens', 'foto_item', 'foto_versao', 'foto_spoiler'])
+      // 0043 acrescentou as colunas da foto da crítica e a 0048 as da foto da série, sempre no fim.
+      expect(nomes.slice(-9)).toEqual(['capa_destaque', 'capa_destaque_item', 'lote_id', 'lote_itens', 'foto_item', 'foto_versao', 'foto_spoiler', 'serie_foto_versao', 'serie_foto_spoiler'])
       expect(nomes.slice(0, 22)).toEqual(['item_id', 'dono_id', 'apelido', 'nome_exibicao', 'avatar_url', 'proprio', 'serie_nome', 'titulo', 'numero_volume', 'tipo', 'capa', 'nota', 'critica', 'critica_spoiler', 'lido_em', 'marcado_em', 'qtd', 'curtidas', 'curti', 'comentarios', 'releitura', 'leitura_id'])
     })
   })
@@ -6390,5 +6390,177 @@ describe('leitura antiga: registrar sem publicar no feed (migration 0047)', () =
         from unnest(array['serie_marcar_lida(uuid,numeric,text,text,boolean,boolean)', 'itens_marcar_lidos_lote(date,jsonb,boolean)']) f
     `)
     expect(r[0].algum).toBe(false)
+  })
+})
+
+describe('foto da leitura da série (migration 0048)', () => {
+  // Dono (Ana, U), amigo (Beto) e desconhecido (Caio).
+  const CAIO = '88888888-8888-8888-8888-888888888888'
+  const como = async <T,>(uid: string, fn: () => Promise<T>): Promise<T> => {
+    await db.query(`select set_config('app.uid','${uid}',false)`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const admin = async (sql: string) => {
+    await db.query(`reset role`)
+    try {
+      return (await db.exec(sql)).at(-1)!.rows as Record<string, unknown>[]
+    } finally {
+      await db.query(`set role authenticated`)
+    }
+  }
+  const caminho = (id: string, dono = U) => `${dono}/${id}-resenha-1734000000000.webp`
+  const versao = (id: string) => `${id}-resenha-1734000000000.webp`
+  /** Série com `n` volumes comprados. */
+  const serie = async (nome: string, n: number) => {
+    const s = (await db.query<{ s: string }>(`select serie_salvar(null, $1::jsonb, '{}') s`, [JSON.stringify({ nome, tipo: 'hq', tem_numeracao: true })])).rows[0].s
+    const itens: string[] = []
+    for (let k = 1; k <= n; k++) {
+      itens.push((await db.query<{ id: string }>(`select item_salvar(null, $1::jsonb, '{}') id`, [JSON.stringify({ titulo: `${nome} ${k}`, tipo: 'hq', estado: 'comprado', prioridade: 0, serie_id: s, numero_volume: k })])).rows[0].id)
+    }
+    return { s, itens }
+  }
+  const marcarSerie = (s: string, semPost = false) => db.query(`select serie_marcar_lida($1, null, null, 'serie', true, $2)`, [s, semPost])
+  const porFoto = (s: string, spoiler = false) => db.query(`update series set critica_foto = $1, critica_foto_spoiler = $2 where id = $3`, [caminho(s), spoiler, s])
+  const post = async (serieNome: string) =>
+    (await db.query<Record<string, unknown>>(`select * from feed_listar()`)).rows.find((r) => r.serie_nome === serieNome)
+  const rota = async (item: string) => (await db.query<{ f: string | null }>(`select feed_foto_serie($1) f`, [item])).rows[0].f
+
+  beforeAll(async () => {
+    await admin(`
+      insert into auth.users values ('${CAIO}') on conflict do nothing;
+      delete from notificacoes; delete from amizades; delete from listas; delete from itens; delete from series; delete from perfis;
+      insert into perfis(user_id, apelido, nome_exibicao) values ('${U}', 'ana', 'Ana'), ('${OUTRO}', 'beto', 'Beto'), ('${CAIO}', 'caio', 'Caio');
+    `)
+    const id = await como(OUTRO, async () => (await db.query<{ id: string }>(`select amizade_solicitar('ana') id`)).rows[0].id)
+    await db.query(`select amizade_responder($1, true)`, [id])
+    await db.query(`select feed_configurar(true)`)
+    await db.query(`select amigos_escopo_atualizar('{colecao,lidos,notas_criticas}')`)
+  })
+
+  it('o card agrupado traz a foto da série; a dos volumes continua como antes', async () => {
+    const { s, itens } = await serie('Akira', 3)
+    await marcarSerie(s)
+    expect(await post('Akira')).toMatchObject({ qtd: 3, serie_foto_versao: null, serie_foto_spoiler: null, foto_item: null })
+    await db.query(`update itens set critica_foto = $1 where id = $2`, [caminho(itens[0]), itens[0]])
+    await porFoto(s)
+    for (const uid of [U, OUTRO]) {
+      await como(uid, async () => {
+        const p = (await post('Akira'))!
+        expect(p).toMatchObject({ serie_foto_versao: versao(s), serie_foto_spoiler: false, foto_item: itens[0], foto_versao: versao(itens[0]) })
+        expect(await rota(p.item_id as string)).toBe(caminho(s))
+      })
+    }
+    await como(CAIO, async () => expect(await rota(itens[0])).toBeNull())
+  })
+
+  it('post de um volume só não mostra a foto da série, nem pela rota', async () => {
+    const { s, itens } = await serie('Solo', 1)
+    await marcarSerie(s)
+    await porFoto(s)
+    expect(await post('Solo')).toMatchObject({ qtd: 1, serie_foto_versao: null })
+    expect(await rota(itens[0])).toBeNull()
+  })
+
+  it('card com parte dos volumes (marcados em dias diferentes) também traz a foto; o volume sozinho não', async () => {
+    const { s, itens } = await serie('Parte', 3)
+    await db.query(`update itens set estado = 'lido' where id = $1`, [itens[0]])
+    await admin(`update itens set lido_marcado_em = now() - interval '3 days' where id = '${itens[0]}'`)
+    await marcarSerie(s)
+    await porFoto(s)
+    const posts = (await db.query<Record<string, unknown>>(`select * from feed_listar()`)).rows.filter((r) => r.serie_nome === 'Parte')
+    expect(posts.map((p) => [p.qtd, p.serie_foto_versao])).toEqual([[2, versao(s)], [1, null]])
+    await como(OUTRO, async () => expect(await rota(itens[0])).toBeNull())
+  })
+
+  it('spoiler marca a foto; crítica privada e escopo sem notas escondem', async () => {
+    const { s } = await serie('Regras', 2)
+    await marcarSerie(s)
+    await porFoto(s, true)
+    const item = (await post('Regras'))!.item_id as string
+    await como(OUTRO, async () => expect(await post('Regras')).toMatchObject({ serie_foto_spoiler: true }))
+
+    await db.query(`update series set critica_privada = true where id = $1`, [s])
+    expect(await post('Regras')).toMatchObject({ serie_foto_versao: null })
+    await como(OUTRO, async () => {
+      expect(await post('Regras')).toMatchObject({ serie_foto_versao: null, serie_foto_spoiler: null })
+      expect(await rota(item)).toBeNull()
+    })
+    await db.query(`update series set critica_privada = false where id = $1`, [s])
+
+    await db.query(`select amigos_escopo_atualizar('{colecao,lidos}')`)
+    await como(OUTRO, async () => {
+      expect(await post('Regras')).toMatchObject({ serie_foto_versao: null })
+      expect(await rota(item)).toBeNull()
+    })
+    await db.query(`select amigos_escopo_atualizar('{colecao,lidos,notas_criticas}')`)
+  })
+
+  it('leitura antiga com foto: nenhum post e nenhum aviso', async () => {
+    await admin(`delete from notificacoes`)
+    const { s, itens } = await serie('Antiga', 2)
+    await marcarSerie(s, true)
+    await porFoto(s)
+    expect(await post('Antiga')).toBeUndefined()
+    await como(OUTRO, async () => {
+      expect(await post('Antiga')).toBeUndefined()
+      expect(await rota(itens[0])).toBeNull()
+    })
+    expect(await admin(`select * from notificacoes`)).toEqual([])
+  })
+
+  it('pôr, trocar e tirar a foto (volume e série) não cria post, não muda posição nem horário e não avisa', async () => {
+    const avulso = (await db.query<{ id: string }>(`select item_salvar(null, $1::jsonb, '{}') id`, [JSON.stringify({ titulo: 'Avulso editado', tipo: 'hq', estado: 'lido', prioridade: 0 })])).rows[0].id
+    const { s } = await serie('Edita', 2)
+    await marcarSerie(s)
+    await admin(`update itens set lido_marcado_em = now() - interval '2 days' where id = '${avulso}' or serie_id = '${s}'`)
+    const retrato = async () => ({
+      feed: (await db.query<{ item_id: string; marcado_em: string; qtd: number }>(`select item_id, marcado_em, qtd from feed_listar()`)).rows,
+      avisos: await admin(`select * from notificacoes order by id`),
+      carimbos: (await db.query(`select id, lido_em::text, lido_marcado_em from itens order by id`)).rows,
+    })
+    const antes = await retrato()
+    for (const c of [caminho(avulso), caminho(avulso).replace('000.webp', '001.webp'), null]) {
+      await db.query(`update itens set critica_foto = $1 where id = $2`, [c, avulso])
+      expect(await retrato()).toEqual(antes)
+    }
+    for (const c of [caminho(s), caminho(s).replace('000.webp', '001.webp'), null]) {
+      await db.query(`update series set critica_foto = $1 where id = $2`, [c, s])
+      expect(await retrato()).toEqual(antes)
+    }
+  })
+
+  it('outra pessoa (amiga ou não) não consegue alterar nem apagar minhas fotos', async () => {
+    const { s, itens } = await serie('Alheia', 2)
+    await marcarSerie(s)
+    await porFoto(s)
+    await db.query(`update itens set critica_foto = $1 where id = $2`, [caminho(itens[0]), itens[0]])
+    for (const uid of [OUTRO, CAIO]) {
+      await como(uid, async () => {
+        expect((await db.query(`update series set critica_foto = null where id = $1 returning id`, [s])).rows).toEqual([])
+        expect((await db.query(`update series set critica_foto = $1 where id = $2 returning id`, [caminho(s, uid), s])).rows).toEqual([])
+        expect((await db.query(`update series set critica_foto_spoiler = true where id = $1 returning id`, [s])).rows).toEqual([])
+        expect((await db.query(`update itens set critica_foto = null where id = $1 returning id`, [itens[0]])).rows).toEqual([])
+        expect((await db.query(`select id from series where id = $1`, [s])).rows).toEqual([])
+      })
+    }
+    const fotos = await admin(`select s.critica_foto serie, s.critica_foto_spoiler spoiler, i.critica_foto volume from series s join itens i on i.id = '${itens[0]}' where s.id = '${s}'`)
+    expect(fotos).toEqual([{ serie: caminho(s), spoiler: false, volume: caminho(itens[0]) }])
+  })
+
+  it('a série só aceita caminho na pasta do dono e no formato de foto', async () => {
+    const { s } = await serie('Caminho 48', 1)
+    for (const c of [caminho(s, OUTRO), `${U}/${s}-1734000000000.webp`, `${U}/../x-resenha-1.webp`]) {
+      await expect(db.query(`update series set critica_foto = $1 where id = $2`, [c, s])).rejects.toThrow()
+    }
+  })
+
+  it('migration: feed_listar e feed_foto_serie exigem login', () => {
+    const sql = readFileSync(path.join(PASTA, '0048_foto_na_leitura_da_serie.sql'), 'utf8')
+    expect(sql).toContain('revoke all on function feed_listar(int, timestamptz) from public, anon;')
+    expect(sql).toContain('revoke all on function feed_foto_serie(uuid) from public, anon;')
   })
 })

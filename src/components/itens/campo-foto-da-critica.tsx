@@ -20,6 +20,8 @@ export function CampoFotoDaCritica({
   onNova,
   onRemover,
   desabilitado,
+  rotulo = 'Foto',
+  rodape = 'JPEG, PNG ou WebP. A foto é reduzida antes de enviar e segue a privacidade e o spoiler da crítica.',
 }: {
   /** URL da foto já salva (ou null). */
   fotoAtual: string | null
@@ -29,6 +31,8 @@ export function CampoFotoDaCritica({
   onNova: (foto: FotoNova) => void
   onRemover: () => void
   desabilitado?: boolean
+  rotulo?: string
+  rodape?: string
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [preparando, setPreparando] = useState(false)
@@ -55,7 +59,7 @@ export function CampoFotoDaCritica({
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-sm font-medium text-foreground">Foto</span>
+      <span className="text-sm font-medium text-foreground">{rotulo}</span>
       {mostrada && (
         <div className="relative aspect-[4/3] w-full max-w-md overflow-hidden rounded-xl bg-surface-2">
           <Image unoptimized src={mostrada} alt="Foto da crítica" fill sizes="448px" className="object-cover" />
@@ -96,7 +100,7 @@ export function CampoFotoDaCritica({
           {erro}
         </p>
       )}
-      <p className="text-xs text-muted-foreground">JPEG, PNG ou WebP. A foto é reduzida antes de enviar e segue a privacidade e o spoiler da crítica.</p>
+      <p className="text-xs text-muted-foreground">{rodape}</p>
     </div>
   )
 }

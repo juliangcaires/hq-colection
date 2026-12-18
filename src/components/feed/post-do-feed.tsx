@@ -1,8 +1,8 @@
 'use client'
 
-import { useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import Image from 'next/image'
-import { EyeOff } from 'lucide-react'
+import { EyeOff, Pencil } from 'lucide-react'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Estrelas } from '@/components/ui/estrelas'
@@ -10,20 +10,29 @@ import { CriticaSpoiler } from '@/components/ui/critica-spoiler'
 import { InteracaoDoItem } from '@/components/feed/interacao-do-item'
 import { LoteDoFeed } from '@/components/feed/lote-do-feed'
 import { FotoDaCritica } from '@/components/feed/foto-da-critica'
-import { urlDaFotoDoFeed } from '@/lib/foto-critica'
-import { avaliacaoDoPost, ehPostDeLote, tempoRelativo, tituloDoPost, urlDeCapaDoFeed, type PostDoFeed } from '@/lib/feed'
+import { EditarFotoDoPost } from '@/components/feed/editar-foto-do-post'
+import { avaliacaoDoPost, ehCardDeSerie, ehPostDeLote, fotoDoCard, tempoRelativo, tituloDoPost, urlDeCapaDoFeed, type MudancaDeFoto, type PostDoFeed } from '@/lib/feed'
 import { formatarNota } from '@/lib/nota'
 
 /** Um "leu X" do feed: quem leu, capa, nota, crítica, reagir e comentar. Todo texto vai como texto puro. */
-export function PostDoFeed({ post, onOcultar }: { post: PostDoFeed; onOcultar?: (post: PostDoFeed) => Promise<void> }) {
+export function PostDoFeed({
+  post,
+  onOcultar,
+  onFoto,
+}: {
+  post: PostDoFeed
+  onOcultar?: (post: PostDoFeed) => Promise<void>
+  onFoto?: (mudanca: MudancaDeFoto) => void
+}) {
   const [pendente, startTransition] = useTransition()
+  const [loteAberto, setLoteAberto] = useState(false)
 
   const capa = urlDeCapaDoFeed(post)
   const nome = post.nome || post.apelido || 'Alguém'
   const titulo = tituloDoPost(post)
   const av = avaliacaoDoPost(post)
-  // Foto da crítica (0043): só no post comum (o card de lote não mostra). Sem foto, o post fica como sempre foi.
-  const foto = post.fotoItem ? urlDaFotoDoFeed(post.fotoItem, post.fotoVersao) : null
+  // Foto da série (0048) ou de um volume (0043); o card de lote mostra as dos volumes na lista. Sem foto, nada muda.
+  const foto = fotoDoCard(post)
   // Card de lote do "Li hoje" (0035): capas dos volumes + lista que se expande, no lugar do corpo de um volume.
   const lote = !post.releitura && ehPostDeLote(post) ? post.loteItens : null
   // Post de vários volumes sai inteiro: o aviso diz quantos.
@@ -49,6 +58,16 @@ export function PostDoFeed({ post, onOcultar }: { post: PostDoFeed; onOcultar?: 
             {tempoRelativo(post.marcadoEm)}
           </p>
         </div>
+        {post.proprio && onFoto && (
+          // No card de lote cada volume tem a sua foto: o lápis do topo abre a lista, que traz um lápis por volume.
+          lote ? (
+            <Button type="button" variant="ghost" size="icon-sm" onClick={() => setLoteAberto(true)} aria-label="Editar as fotos dos volumes">
+              <Pencil aria-hidden />
+            </Button>
+          ) : (
+            <EditarFotoDoPost itemId={post.itemId} alvo={ehCardDeSerie(post) ? 'serie' : 'volume'} titulo={titulo} onFoto={onFoto} />
+          )
+        )}
         {post.proprio && (
           <Button type="button" variant="ghost" size="sm" onClick={ocultar} disabled={pendente} aria-label={tiraVarios ? `Tirar este post do feed (${post.qtd} volumes)` : 'Tirar este post do feed'}>
             <EyeOff aria-hidden /> Tirar do feed
@@ -57,7 +76,7 @@ export function PostDoFeed({ post, onOcultar }: { post: PostDoFeed; onOcultar?: 
       </header>
 
       {lote ? (
-        <LoteDoFeed post={post} volumes={lote} />
+        <LoteDoFeed post={post} volumes={lote} aberto={loteAberto} onAberto={setLoteAberto} onFoto={onFoto} />
       ) : (
       <div className="flex gap-3">
         <div className="relative h-[108px] w-[72px] shrink-0 overflow-hidden rounded-lg bg-surface-2">
@@ -83,7 +102,8 @@ export function PostDoFeed({ post, onOcultar }: { post: PostDoFeed; onOcultar?: 
       </div>
       )}
 
-      {!lote && foto && <FotoDaCritica src={foto} spoiler={post.fotoSpoiler} proprio={post.proprio} />}
+      {/* key: foto trocada volta borrada/fechada para quem a revelou. */}
+      {foto && <FotoDaCritica key={foto.src} src={foto.src} spoiler={foto.spoiler} proprio={post.proprio} />}
 
       <InteracaoDoItem itemId={post.itemId} reacoes={post.reacoes} comentarios={post.comentarios} />
     </article>

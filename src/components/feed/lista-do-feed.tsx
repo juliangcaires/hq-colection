@@ -7,7 +7,7 @@ import { Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PostDoFeed } from '@/components/feed/post-do-feed'
 import { definirOcultosDoFeed, maisPosts, tirarPostDoFeed } from '@/app/(app)/feed/actions'
-import { chaveDoPost, reinserirPost, TAMANHO_PAGINA_FEED, tituloDoOculto, type OcultoDoFeed, type PostDoFeed as Post } from '@/lib/feed'
+import { aplicarFotoNosPosts, chaveDoPost, reinserirPost, TAMANHO_PAGINA_FEED, tituloDoOculto, type OcultoDoFeed, type PostDoFeed as Post } from '@/lib/feed'
 import { desembrulhar } from '@/lib/resultado'
 
 /**
@@ -86,7 +86,7 @@ export function ListaDoFeed({ iniciais, ocultosIniciais }: { iniciais: Post[]; o
         </p>
       )}
       {posts.map((p) => (
-        <PostDoFeed key={chaveDoPost(p)} post={p} onOcultar={tirar} />
+        <PostDoFeed key={chaveDoPost(p)} post={p} onOcultar={tirar} onFoto={(m) => setPosts((atual) => aplicarFotoNosPosts(atual, m))} />
       ))}
       {!acabou && (
         <Button type="button" variant="outline" onClick={carregarMais} disabled={pendente} className="self-center">

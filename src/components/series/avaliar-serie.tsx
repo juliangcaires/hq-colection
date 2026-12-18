@@ -28,6 +28,7 @@ export function AvaliarSerie({
   lidos,
   lidosSemCritica,
   lidosComCritica,
+  children,
 }: {
   serieId: string
   /** Nota própria da série; null quando vale a média. */
@@ -41,6 +42,8 @@ export function AvaliarSerie({
   lidosSemCritica: number
   /** Volumes lidos que já têm crítica (mantêm a própria). */
   lidosComCritica: number
+  /** Foto da leitura da série (0048): tem o próprio salvar, então não mexe no que está digitado aqui. */
+  children?: React.ReactNode
 }) {
   const router = useRouter()
   const [nota, setNota] = useState<number | null>(notaAtual)
@@ -108,6 +111,8 @@ export function AvaliarSerie({
           Salvar avaliação
         </Button>
       </div>
+
+      {children && <div className="border-t border-border pt-3">{children}</div>}
 
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent className="sm:max-w-md">
