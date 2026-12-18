@@ -76,7 +76,7 @@ function semValor(valor: string | null): boolean {
 }
 
 /** Em qual opção do filtro de estado o item cai ("a caminho" = desejo com pedido). */
-function estadoDoFiltro(c: Pick<CandidatoDeBusca, 'estado' | 'pedido_em'>): EstadoDoFiltro {
+export function estadoDoFiltro(c: Pick<CandidatoDeBusca, 'estado' | 'pedido_em'>): EstadoDoFiltro {
   if (c.estado === 'desejo') return semValor(c.pedido_em) ? 'desejo' : 'a_caminho'
   return c.estado
 }

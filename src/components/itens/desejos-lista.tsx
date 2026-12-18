@@ -11,14 +11,11 @@ import { desembrulhar } from '@/lib/resultado'
 import { AdquirirDialog } from '@/components/itens/adquirir-button'
 import { ACaminhoDialog } from '@/components/itens/a-caminho-dialog'
 import { DesejoCard } from '@/components/itens/desejo-card'
-import { DesejosFiltros } from '@/components/itens/desejos-filtros'
+import { BarraDeFiltros, type DadosDosFiltros } from '@/components/filtros/barra-de-filtros'
 import { DesejosGrupo } from '@/components/itens/desejos-grupo'
 import { useQuickAdd } from '@/components/quick-add/quick-add-provider'
-import type { GrupoDeDesejos, OrdemDesejos } from '@/lib/desejos-agrupados'
+import { ORDENS_DESEJOS, type GrupoDeDesejos, type OrdemDesejos } from '@/lib/desejos-agrupados'
 import type { ItemDeLista } from '@/lib/queries'
-import type { TagLite } from '@/lib/types'
-
-type SerieOpcao = { id: string; nome: string; tagIds: string[] }
 
 /**
  * Corpo da tela de Desejos: a barra de filtros, a seleção em lote e a lista — em grade de capas
@@ -33,17 +30,18 @@ export function DesejosLista({
   ordem,
   agrupar,
   temFiltros,
+  contagens,
+  total,
+  totalGeral,
   temACaminho = false,
   topo = null,
-}: {
+}: DadosDosFiltros & {
   /** Desejos à vista (na grade, os da página atual; no modo agrupado, todos). */
   itens: ItemDeLista[]
   /** Só no modo agrupado. */
   grupos: GrupoDeDesejos<ItemDeLista>[] | null
   /** Entries do Map de signed URLs — Map não atravessa a fronteira servidor→cliente. */
   capas: [string, string][]
-  series: SerieOpcao[]
-  tags: TagLite[]
   ordem: OrdemDesejos
   agrupar: boolean
   /** Há busca, tipo, série, tag ou "Sem capa" na URL — distingue "lista vazia" de "filtro sem resultado". */
@@ -107,13 +105,19 @@ export function DesejosLista({
 
   return (
     <div className="flex flex-col gap-4">
-      <DesejosFiltros
+      <p role="status" aria-live="polite" className="sr-only">
+        {agrupar ? `Agrupado por série · ${totalSeries} ${totalSeries === 1 ? 'série' : 'séries'}` : 'Exibindo em grade'}
+      </p>
+      <BarraDeFiltros
         series={series}
         tags={tags}
-        ordem={ordem}
-        agrupar={agrupar}
-        totalSeries={totalSeries}
-        selecionar={
+        contagens={contagens}
+        total={total}
+        totalGeral={totalGeral}
+        ordens={ORDENS_DESEJOS}
+        ordemPadrao="prioridade"
+        valorAgrupado="serie"
+        extra={
           itens.length > 0 && !selecionando ? (
             <Button variant="ghost" className="h-11 shrink-0 px-3.5 text-link" onClick={() => setSelecionando(true)}>
               Selecionar
