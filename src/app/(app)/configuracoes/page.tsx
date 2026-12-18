@@ -35,13 +35,17 @@ export default async function ConfiguracoesPage() {
     <div className="flex flex-col gap-6">
       <BackButton />
       <h1 className="font-heading text-[28px] font-extrabold tracking-tight text-foreground">Configurações</h1>
-      <ConfiguracaoPerfil apelidoInicial={perfil?.apelido ?? ''} nomeInicial={perfil?.nome_exibicao ?? ''} avatarInicial={urlDeAvatarValida(perfil?.avatar_url)} />
-      <ConfiguracaoFavoritos
-        favoritosIniciais={favoritos}
-        candidatos={candidatos}
-        amigosVeemSeries={(perfil?.escopo_amigos ?? []).includes('series')}
-        amigosVeemColecao={(perfil?.escopo_amigos ?? []).includes('colecao')}
-      />
+      <div id="perfil" className="scroll-mt-4">
+        <ConfiguracaoPerfil apelidoInicial={perfil?.apelido ?? ''} nomeInicial={perfil?.nome_exibicao ?? ''} avatarInicial={urlDeAvatarValida(perfil?.avatar_url)} />
+      </div>
+      <div id="favoritos" className="scroll-mt-4">
+        <ConfiguracaoFavoritos
+          favoritosIniciais={favoritos}
+          candidatos={candidatos}
+          amigosVeemSeries={(perfil?.escopo_amigos ?? []).includes('series')}
+          amigosVeemColecao={(perfil?.escopo_amigos ?? []).includes('colecao')}
+        />
+      </div>
       <ConfiguracaoFeed ativoInicial={perfil?.feed_ativo === true} />
       <ConfiguracaoNotificacoes chavePublica={chavePush} preferenciasIniciais={{
           curtidas: prefs.notif_push_curtidas,
@@ -49,10 +53,12 @@ export default async function ConfiguracoesPage() {
           amizades: prefs.notif_push_amizades,
           leituras: prefs.notif_push_leituras,
         }} />
-      <ConfiguracaoLink
-        tokenInicial={link?.token ?? null}
-        escopoInicial={(link?.escopo ?? []) as SecaoCompartilhavel[]}
-      />
+      <div id="link" className="scroll-mt-4">
+        <ConfiguracaoLink
+          tokenInicial={link?.token ?? null}
+          escopoInicial={(link?.escopo ?? []) as SecaoCompartilhavel[]}
+        />
+      </div>
       <ConfiguracaoCapas contribuirInicial={perfil?.contribuir_capas === true} />
     </div>
   )

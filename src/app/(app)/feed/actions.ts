@@ -37,6 +37,17 @@ export async function definirFeedAtivo(ativo: boolean) {
   return executar(() => definirFeedAtivoImpl(ativo))
 }
 
+/** Registra a visita ao feed (0050): a partir daqui, "novo" é o que vier depois. Sem revalidar: a tela fica como está. */
+async function marcarFeedVistoImpl() {
+  const { supabase, userId } = await contexto()
+  const { error } = await supabase.from('perfis').update({ feed_visto_em: new Date().toISOString() }).eq('user_id', userId)
+  // Antes da migration a coluna não existe: não é erro que mereça aviso.
+  if (error && !error.message.includes('feed_visto_em')) lancarErroRpc(error)
+}
+export async function marcarFeedVisto() {
+  return executar(() => marcarFeedVistoImpl())
+}
+
 /** Grava ou troca a reação (0046); `null` remove. */
 async function reagirImpl(item: string, reacao: string | null) {
   const id = idSchema.parse(item)

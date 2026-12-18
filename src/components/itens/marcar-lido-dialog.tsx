@@ -12,6 +12,8 @@ import { desembrulhar } from '@/lib/resultado'
 import { CampoFotoDaCritica, type FotoNova } from '@/components/itens/campo-foto-da-critica'
 import { enviarFotoDaCritica } from '@/lib/foto-critica-envio'
 import { OpcaoLeituraAntiga } from '@/components/itens/opcao-leitura-antiga'
+import { OpcaoEmLinha } from '@/components/itens/opcao-em-linha'
+import { useFeedAtivo } from '@/components/shell/feed-ativo'
 
 /** Marca um item como lido já pedindo nota, crítica e foto (0043) — todas opcionais ("Pular" só marca). */
 export function MarcarLidoDialog({
@@ -31,6 +33,8 @@ export function MarcarLidoDialog({
   const [critica, setCritica] = useState('')
   const [foto, setFoto] = useState<FotoNova | null>(null)
   const [antiga, setAntiga] = useState(false)
+  const [spoiler, setSpoiler] = useState(false)
+  const publica = useFeedAtivo() && !antiga
   const [isPending, startTransition] = useTransition()
 
   function trocarFoto(nova: FotoNova | null) {
@@ -41,7 +45,7 @@ export function MarcarLidoDialog({
   function salvar(comAvaliacao: boolean) {
     startTransition(async () => {
       try {
-        desembrulhar(await marcarLidoEmLote([itemId], comAvaliacao ? { nota, critica: critica || null } : undefined, antiga))
+        desembrulhar(await marcarLidoEmLote([itemId], comAvaliacao ? { nota, critica: critica || null, critica_spoiler: spoiler } : undefined, antiga))
         // A foto vai depois da leitura gravada: se falhar, o "lido" e a crítica já estão salvos.
         const erroFoto = comAvaliacao && foto ? await enviarFotoDaCritica(itemId, foto) : null
         if (erroFoto) toast.error(`"${titulo}" marcado como lido, mas a foto não foi enviada: ${erroFoto}. Anexe de novo na página do item.`)
@@ -50,6 +54,7 @@ export function MarcarLidoDialog({
         setNota(null)
         setCritica('')
         setAntiga(false)
+        setSpoiler(false)
         if (foto && !erroFoto) setFoto(null)
         else trocarFoto(null)
         onDone?.()
@@ -91,14 +96,17 @@ export function MarcarLidoDialog({
             onNova={trocarFoto}
             onRemover={() => trocarFoto(null)}
           />
-          <OpcaoLeituraAntiga marcada={antiga} onMudar={setAntiga} desabilitado={isPending} />
+          <div className="flex flex-col">
+            <OpcaoEmLinha titulo="Tem spoiler" descricao="Crítica e foto ficam borradas para os amigos" marcada={spoiler} onMudar={setSpoiler} desabilitado={isPending} />
+            <OpcaoLeituraAntiga marcada={antiga} onMudar={setAntiga} desabilitado={isPending} />
+          </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={() => salvar(false)} disabled={isPending}>
+          <Button variant="outline" className="h-11" onClick={() => salvar(false)} disabled={isPending}>
             Pular
           </Button>
-          <Button onClick={() => salvar(true)} disabled={isPending}>
-            Salvar
+          <Button className="h-11 bg-success text-primary-foreground hover:bg-success/90" onClick={() => salvar(true)} disabled={isPending}>
+            {publica ? 'Marcar como lido e publicar' : 'Marcar como lido'}
           </Button>
         </DialogFooter>
       </DialogContent>

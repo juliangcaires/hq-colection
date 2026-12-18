@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { EstadoItem, ItemComRelacoes, Tag, TipoObra, TipoTag } from '@/lib/types'
-import { lerTodasAsLinhas, TAMANHO_PAGINA } from '@/lib/paginar'
+import { lerTodasAsLinhas } from '@/lib/paginar'
 import { escaparLike } from '@/lib/like'
-import { filtrarCandidatos, TIPOS_TAG_PESQUISAVEIS, type CandidatoDeBusca } from '@/lib/busca-colecao'
+import { TIPOS_TAG_PESQUISAVEIS, type CandidatoDeBusca } from '@/lib/busca-colecao'
 import {
   anosDeLeitura,
   filtrarSemNota,
@@ -177,105 +177,41 @@ const CARD_SELECT =
 /** Itens por chamada no `.in('id', …)` — URL do PostgREST tem limite de tamanho. */
 const IDS_POR_CONSULTA = 100
 
-type FiltroBase = Omit<FiltrosItens, 'tagsPorTipo' | 'tagsTodas'>
-
-// O builder do PostgREST tem um tipo genérico enorme (estoura o compilador ao encadear); aqui só se aplicam filtros.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function aplicarFiltros(query: any, f: FiltroBase): any {
-  let q = query
-  if (f.estados?.length) q = q.or(condicaoDeEstados(f.estados))
-  else {
-    if (f.estado) q = q.eq('estado', f.estado)
-    if (f.aCaminho === true) q = q.not('pedido_em', 'is', null)
-    if (f.aCaminho === false) q = q.is('pedido_em', null)
-  }
-  if (f.tipo) q = q.eq('tipo', f.tipo)
-  if (f.serieIds?.length) q = q.in('serie_id', f.serieIds)
-  else if (f.serieId) q = q.eq('serie_id', f.serieId)
-  // `busca` NÃO entra aqui: é aplicada em memória (acento, série, ISBN, autor, editora; ver `busca-colecao.ts`).
-  if (f.semCapa) q = q.is('capa_url', null)
-  if (f.semIsbn) q = q.is('isbn', null)
-  return q
+/** Um item com o que os filtros, a contagem por opção e a ordenação precisam (sem os campos do card). */
+export type CandidatoDaColecao = CandidatoDeBusca & {
+  numero_volume: number | null
+  nota: number | null
+  created_at: string
 }
 
 /**
- * Uma "página" da lista: os primeiros `limite` itens (a tela pede mais com "carregar mais"),
- * só com os campos do card, e o total que casa com os filtros.
- *
- * Sem filtro de tag nem busca, a paginação é no banco. Com filtro de tag (as tags do item MAIS as da série)
- * ou busca por texto, primeiro descobre-se quais itens casam — varrendo só colunas leves e filtrando em
- * memória (`busca-colecao.ts`) — e só depois buscam-se os cards desses ids.
+ * Todos os itens (ou só os de um `estado`) com as colunas leves. Os filtros são aplicados em memória
+ * (`busca-colecao.ts`): com ~900 itens por usuário isso sai barato e dá a contagem por opção de graça.
  */
-export async function listarItensPagina(
+export async function carregarCandidatosDaColecao(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: SupabaseClient<any>,
-  filtros: FiltrosItens = {},
-  orderBy: { column: string; ascending?: boolean } = { column: 'created_at', ascending: false },
-  limite = 60
-): Promise<{ itens: ItemDeLista[]; total: number }> {
-  const ascending = orderBy.ascending ?? false
-  const grupos = Object.values(filtros.tagsPorTipo ?? {}).filter(
-    (ids): ids is string[] => Array.isArray(ids) && ids.length > 0
-  )
+  { estado, orderBy = { column: 'created_at', ascending: false } }: { estado?: EstadoItem; orderBy?: { column: string; ascending?: boolean } } = {}
+): Promise<CandidatoDaColecao[]> {
+  type Linha = Omit<CandidatoDaColecao, 'serieNome' | 'tagIds' | 'nomesPesquisaveis'> & { item_tags: { tag_id: string }[] | null }
 
-  const busca = filtros.busca?.trim() || undefined
-
-  if (grupos.length === 0 && !busca) {
-    // O PostgREST devolve no máximo 1000 linhas por consulta; acima disso busca em blocos.
-    const itens: ItemDeLista[] = []
-    let total = 0
-    for (let de = 0; de < limite; de += TAMANHO_PAGINA) {
-      const ate = Math.min(de + TAMANHO_PAGINA, limite) - 1
-      const { data, error, count } = await aplicarFiltros(
-        supabase.from('itens').select(CARD_SELECT, { count: 'exact' }),
-        filtros
-      )
-        .order(orderBy.column, { ascending })
+  const [linhas, vinculosDeSerie, series, tagsDaBusca] = await Promise.all([
+    lerTodasAsLinhas<Linha>((de, ate) => {
+      let query = supabase
+        .from('itens')
+        .select('id, titulo, isbn, capa_url, estado, pedido_em, tipo, serie_id, numero_volume, nota, created_at, item_tags(tag_id)')
+        .order(orderBy.column, { ascending: orderBy.ascending ?? false })
         .order('id')
-        .range(de, ate)
-      if (error) throw new Error(error.message)
-      total = count ?? 0
-      itens.push(...((data ?? []) as unknown as ItemDeLista[]))
-      if ((data ?? []).length < ate - de + 1) break
-    }
-    return { itens, total }
-  }
-
-  type Linha = {
-    id: string
-    titulo: string
-    isbn: string | null
-    capa_url: string | null
-    estado: EstadoItem
-    pedido_em: string | null
-    tipo: TipoObra
-    serie_id: string | null
-    item_tags: { tag_id: string }[] | null
-  }
-  const [linhas, vinculosDeSerie, seriesDaBusca, tagsDaBusca] = await Promise.all([
-    lerTodasAsLinhas<Linha>((de, ate) =>
-      aplicarFiltros(
-        supabase.from('itens').select('id, titulo, isbn, capa_url, estado, pedido_em, tipo, serie_id, item_tags(tag_id)'),
-        filtros
-      )
-        .order(orderBy.column, { ascending })
-        .order('id')
-        .range(de, ate)
-    ),
+      if (estado) query = query.eq('estado', estado)
+      return query.range(de, ate)
+    }),
     lerTodasAsLinhas<{ serie_id: string; tag_id: string }>((de, ate) =>
       supabase.from('serie_tags').select('serie_id, tag_id').order('serie_id').order('tag_id').range(de, ate)
     ),
-    // Nomes de série e de autor/editora só importam para a busca por texto.
-    busca
-      ? lerTodasAsLinhas<{ id: string; nome: string }>((de, ate) =>
-          supabase.from('series').select('id, nome').order('id').range(de, ate)
-        )
-      : Promise.resolve([]),
-    busca
-      ? lerTodasAsLinhas<{ id: string; nome: string }>((de, ate) =>
-          supabase.from('tags').select('id, nome').in('tipo', TIPOS_TAG_PESQUISAVEIS).order('id').range(de, ate)
-        )
-      : Promise.resolve([]),
+    lerTodasAsLinhas<{ id: string; nome: string }>((de, ate) => supabase.from('series').select('id, nome').order('id').range(de, ate)),
+    lerTodasAsLinhas<{ id: string; nome: string }>((de, ate) =>
+      supabase.from('tags').select('id, nome').in('tipo', TIPOS_TAG_PESQUISAVEIS).order('id').range(de, ate)
+    ),
   ])
 
   const tagsDaSerie = new Map<string, Set<string>>()
@@ -284,11 +220,11 @@ export async function listarItensPagina(
     atual.add(tag_id)
     tagsDaSerie.set(serie_id, atual)
   }
-  const nomeDaSerie = new Map(seriesDaBusca.map((s) => [s.id, s.nome]))
+  const nomeDaSerie = new Map(series.map((s) => [s.id, s.nome]))
   const nomeDaTagPesquisavel = new Map(tagsDaBusca.map((t) => [t.id, t.nome]))
 
-  const candidatos: CandidatoDeBusca[] = linhas.map((l) => {
-    const tagIds = new Set((l.item_tags ?? []).map((t) => t.tag_id))
+  return linhas.map(({ item_tags, ...l }) => {
+    const tagIds = new Set((item_tags ?? []).map((t) => t.tag_id))
     if (l.serie_id) for (const t of tagsDaSerie.get(l.serie_id) ?? []) tagIds.add(t)
     const nomesPesquisaveis: string[] = []
     for (const id of tagIds) {
@@ -296,38 +232,31 @@ export async function listarItensPagina(
       if (nome) nomesPesquisaveis.push(nome)
     }
     return {
-      id: l.id,
-      titulo: l.titulo,
-      isbn: l.isbn,
-      capa_url: l.capa_url,
-      estado: l.estado,
-      pedido_em: l.pedido_em,
-      tipo: l.tipo,
-      serie_id: l.serie_id,
+      ...l,
+      numero_volume: l.numero_volume === null ? null : Number(l.numero_volume),
+      nota: l.nota === null || l.nota === undefined ? null : Number(l.nota),
       serieNome: l.serie_id ? (nomeDaSerie.get(l.serie_id) ?? null) : null,
       tagIds,
       nomesPesquisaveis,
     }
   })
+}
 
-  const casam = filtrarCandidatos(candidatos, { ...filtros, busca })
-
-  const idsDaPagina = casam.slice(0, limite).map((c) => c.id)
+/** Os cards dos ids pedidos, na ordem pedida. */
+export async function listarCardsPorIds(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: SupabaseClient<any>,
+  ids: string[]
+): Promise<ItemDeLista[]> {
   const blocos: string[][] = []
-  for (let i = 0; i < idsDaPagina.length; i += IDS_POR_CONSULTA) blocos.push(idsDaPagina.slice(i, i + IDS_POR_CONSULTA))
-  const respostas = await Promise.all(
-    blocos.map((ids) => supabase.from('itens').select(CARD_SELECT).in('id', ids))
-  )
+  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA) blocos.push(ids.slice(i, i + IDS_POR_CONSULTA))
+  const respostas = await Promise.all(blocos.map((bloco) => supabase.from('itens').select(CARD_SELECT).in('id', bloco)))
   const porId = new Map<string, ItemDeLista>()
   for (const { data, error } of respostas) {
     if (error) throw new Error(error.message)
     for (const item of (data ?? []) as unknown as ItemDeLista[]) porId.set(item.id, item)
   }
-
-  return {
-    itens: idsDaPagina.map((id) => porId.get(id)).filter((i): i is ItemDeLista => Boolean(i)),
-    total: casam.length,
-  }
+  return ids.map((id) => porId.get(id)).filter((i): i is ItemDeLista => Boolean(i))
 }
 
 export async function listarItem(
@@ -375,11 +304,34 @@ export async function listarFilaDeLeitura(
   return (data ?? []) as unknown as ItemDeLista[]
 }
 
+/** Data de aquisição e editora de um item (a dele ou a da série), para o destaque "Próxima leitura". */
+export async function detalhesDaProximaLeitura(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: SupabaseClient<any>,
+  itemId: string
+): Promise<{ dataAquisicao: string | null; editora: string | null }> {
+  type Vinculo = { tags: { nome: string; tipo: TipoTag } | null }
+  const { data, error } = await supabase
+    .from('itens')
+    .select('data_aquisicao, item_tags(tags(nome, tipo)), serie:series(serie_tags(tags(nome, tipo)))')
+    .eq('id', itemId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  const linha = data as unknown as { data_aquisicao: string | null; item_tags: Vinculo[] | null; serie: { serie_tags: Vinculo[] | null } | null } | null
+  const vinculos = [...(linha?.item_tags ?? []), ...(linha?.serie?.serie_tags ?? [])]
+  return {
+    dataAquisicao: linha?.data_aquisicao ?? null,
+    editora: vinculos.find((v) => v.tags?.tipo === 'editora')?.tags?.nome ?? null,
+  }
+}
+
 export type SerieComFuros = {
   id: string
   nome: string
   tipo: TipoObra
   faltantes: number[]
+  /** O total declarado ou, sem ele, o maior número conhecido (0027). */
+  total: number | null
 }
 
 /**
@@ -395,11 +347,11 @@ export async function listarSeriesComFuros(
   const { data, error } = await supabase.rpc('series_com_resumo', { p_padrao: null })
   if (error) throw new Error(error.message)
 
-  return ((data ?? []) as (SerieComFuros & { completa: boolean })[])
+  return ((data ?? []) as (Omit<SerieComFuros, 'total'> & { total_volumes: number | null; maximo_conhecido: number | null })[])
     .filter((s) => s.faltantes.length > 0)
     .sort((a, b) => a.faltantes.length - b.faltantes.length)
     .slice(0, limite)
-    .map(({ id, nome, tipo, faltantes }) => ({ id, nome, tipo, faltantes }))
+    .map(({ id, nome, tipo, faltantes, total_volumes, maximo_conhecido }) => ({ id, nome, tipo, faltantes, total: total_volumes || maximo_conhecido }))
 }
 
 export type ItemDoRanking = ItemDeLista & { nota: number; critica: string | null; critica_spoiler: boolean; melhor_da_serie: boolean }

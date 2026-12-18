@@ -326,8 +326,10 @@ export async function marcarACaminhoPorItem(lista: ACaminhoPorItemInput) {
 const avaliacaoSchema = z.object({
   nota: notaSchema.nullish(),
   critica: z.string().trim().max(2000).nullish(),
+  /** "Tem spoiler": borra a crítica e a foto para os amigos (0024). */
+  critica_spoiler: z.boolean().optional(),
 })
-export type AvaliacaoLeitura = { nota?: number | null; critica?: string | null }
+export type AvaliacaoLeitura = { nota?: number | null; critica?: string | null; critica_spoiler?: boolean }
 
 const idsEmLoteSchema = z.array(z.string().uuid()).min(1, 'Selecione ao menos um item').max(500)
 
@@ -367,6 +369,7 @@ async function marcarLidoEmLoteImpl(itemIds: string[], avaliacao?: AvaliacaoLeit
       estado: 'lido',
       ...(av.nota != null && { nota: av.nota }),
       ...(av.critica && { critica: av.critica }),
+      ...(av.critica_spoiler && { critica_spoiler: true }),
       ...(semPost && { feed_sem_post: true }),
     })
     .in('id', ids)
@@ -419,6 +422,12 @@ async function registrarLeiturasEmLoteImpl(input: z.input<typeof loteDeLeiturasS
     ...(semPost && { p_sem_post: true }),
   })
   if (error) lancarErroRpc(error)
+  // Spoiler sem crítica é o de quem só anexou foto: a função do banco só grava a marca junto de uma crítica.
+  const spoilerSoDaFoto = itens.filter((i) => !i.critica && i.critica_spoiler).map((i) => i.item_id)
+  if (spoilerSoDaFoto.length > 0) {
+    const { error: erroSpoiler } = await supabase.from('itens').update({ critica_spoiler: true }).in('id', spoilerSoDaFoto)
+    if (erroSpoiler) throw new Error(erroSpoiler.message)
+  }
   if (!semPost) await avisarLeituraPorPush(supabase, itens[0].item_id)
 
   revalidateListagens()

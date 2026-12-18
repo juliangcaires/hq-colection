@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
-import { listarItensPagina } from '@/lib/queries'
+import { listarColecao } from '@/lib/colecao'
 import { urlsDeCapas } from '@/lib/supabase/capas'
 import { DesejosLista } from '@/components/itens/desejos-lista'
 import { ScrollRestore } from '@/components/ui/scroll-restore'
@@ -9,6 +9,7 @@ import { agruparDesejosPorSerie, lerOrdemDesejos, ordenarDesejos, type OrdemDese
 import { ordenarACaminho, separarACaminho } from '@/lib/a-caminho'
 import { FUSO_DO_APP, hojeIso } from '@/lib/datas'
 import { ACaminhoSecao } from '@/components/itens/a-caminho-secao'
+import { CabecalhoDaColecao } from '@/components/colecao/cabecalho-da-colecao'
 
 type SearchParams = {
   ordem?: string
@@ -25,6 +26,8 @@ type SearchParams = {
   autor?: string
   universo?: string
   outro?: string
+  isbn?: string
+  todas?: string
 }
 
 /** Teto de desejos buscados de uma vez: os filtros, a contagem e o agrupamento precisam do recorte inteiro. */
@@ -52,17 +55,13 @@ export default async function DesejosPage({
   const ordem = lerOrdemDesejos(params.ordem)
   const agrupar = lerAgruparPorSerie(params.agrupar)
   // Aqui vêm todos os desejos (os "a caminho" inclusos): a tela separa os dois grupos.
-  const filtros = { ...lerFiltrosDaUrl(params), aCaminho: undefined, estados: undefined }
+  const filtros = { ...lerFiltrosDaUrl(params), estado: undefined, aCaminho: undefined, estados: undefined }
 
-  const [{ itens: recorte, total }, { data: seriesData }, { data: tagsData }] = await Promise.all([
-    listarItensPagina(
-      supabase,
-      { ...filtros, estado: 'desejo' },
-      { column: COLUNA_DA_ORDEM[ordem], ascending: false },
-      TETO_DESEJOS
-    ),
+  const [{ itens: recorte, total, contagens }, { data: seriesData }, { data: tagsData }, { count: totalNaBase }] = await Promise.all([
+    listarColecao(supabase, filtros, { limite: TETO_DESEJOS, estado: 'desejo', coluna: COLUNA_DA_ORDEM[ordem] }),
     supabase.from('series').select('id, nome, serie_tags(tag_id)').order('nome'),
     supabase.from('tags').select('id, nome, tipo, cor').order('nome'),
+    supabase.from('itens').select('id', { count: 'exact', head: true }).eq('estado', 'desejo'),
   ])
 
   // "A caminho" (comprado, ainda não chegou; 0038) é uma seção à parte, no topo, ordenada pela previsão de chegada.
@@ -100,8 +99,8 @@ export default async function DesejosPage({
   return (
     <div className="flex flex-col gap-4">
       <ScrollRestore />
+      <CabecalhoDaColecao ativa="/desejos" />
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <h1 className="font-heading text-[32px] font-extrabold tracking-tight text-foreground">Desejos</h1>
         <div className="flex flex-wrap gap-2 text-sm">
           <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed border-warning px-3 text-warning-text">
             <strong className="font-heading">{totalDesejos}</strong> {totalDesejos === 1 ? 'item' : 'itens'}
@@ -131,6 +130,9 @@ export default async function DesejosPage({
         ordem={ordem}
         agrupar={agrupar}
         temFiltros={temFiltros}
+        contagens={contagens}
+        total={total}
+        totalGeral={totalNaBase ?? total}
         temACaminho={aCaminho.length > 0}
         topo={<ACaminhoSecao itens={aCaminho} capas={capaMap} hoje={hoje} de={qsDe(params)} />}
       />

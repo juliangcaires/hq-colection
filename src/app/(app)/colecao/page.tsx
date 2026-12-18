@@ -1,8 +1,11 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/server'
-import { listarItensPagina, type ItemDeLista } from '@/lib/queries'
+import type { ItemDeLista } from '@/lib/queries'
+import { listarColecao, lerOrdemColecao, ORDENS_COLECAO } from '@/lib/colecao'
 import { urlsDeCapas } from '@/lib/supabase/capas'
-import { ColecaoFilters } from '@/components/itens/colecao-filters'
+import { BarraDeFiltros } from '@/components/filtros/barra-de-filtros'
+import { CabecalhoDaColecao } from '@/components/colecao/cabecalho-da-colecao'
+import { NaoSeiOQueLer } from '@/components/itens/nao-sei-o-que-ler'
 import { ItemCard } from '@/components/itens/item-card'
 import { ScrollRestore } from '@/components/ui/scroll-restore'
 import { lerFiltrosDaUrl, lerLimite } from '@/lib/filtros-url'
@@ -26,6 +29,8 @@ type SearchParams = {
   autor?: string
   universo?: string
   outro?: string
+  ordem?: string
+  todas?: string
 }
 
 export default async function ColecaoPage({
@@ -39,23 +44,13 @@ export default async function ColecaoPage({
   const limite = lerLimite(params.limite)
 
   const filtros = lerFiltrosDaUrl(params)
-  const [{ itens, total }, { data: seriesData }, { data: tagsData }, { count: totalGeral }] = await Promise.all([
-    listarItensPagina(supabase, filtros, undefined, limite),
+  const [{ itens, total, contagens }, { data: seriesData }, { data: tagsData }, { count }] = await Promise.all([
+    listarColecao(supabase, filtros, { limite, ordem: lerOrdemColecao(params.ordem) }),
     supabase.from('series').select('id, nome, serie_tags(tag_id)').order('nome'),
     supabase.from('tags').select('id, nome, tipo, cor').order('nome'),
     supabase.from('itens').select('id', { count: 'exact', head: true }),
   ])
-  const filtrando = Boolean(
-    filtros.busca ||
-      filtros.estado ||
-      filtros.estados ||
-      filtros.tipo ||
-      filtros.serieId ||
-      filtros.serieIds ||
-      filtros.semCapa ||
-      filtros.semIsbn ||
-      Object.keys(filtros.tagsPorTipo ?? {}).length > 0
-  )
+  const totalGeral = count ?? total
 
   const capaMap = urlsDeCapas(itens.map((i) => i.capa_url)
   )
@@ -70,20 +65,32 @@ export default async function ColecaoPage({
   const seletor = itens.map((i) => ({ id: i.id, estado: i.estado, titulo: i.titulo, capaUrl: capaMap.get(i.capa_url ?? '') ?? null }))
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       <ScrollRestore />
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 className="font-heading text-[28px] font-extrabold tracking-tight text-foreground">
-          Coleção{' '}
-          <span className="font-normal text-muted-foreground" aria-live="polite">
-            · {filtrando && totalGeral !== null ? `${total} de ${totalGeral}` : total}{' '}
-            {(filtrando && totalGeral !== null ? totalGeral : total) === 1 ? 'item' : 'itens'}
-          </span>
-        </h1>
-        <LiHoje />
+      <div className="flex flex-col gap-3.5 lg:gap-[18px]">
+        <CabecalhoDaColecao
+          ativa="/colecao"
+          contagem={total === totalGeral ? `${total} ${total === 1 ? 'item' : 'itens'}` : `${total} de ${totalGeral}`}
+          acoes={
+            <>
+              <NaoSeiOQueLer className="hidden h-10 w-fit px-3.5 lg:flex" />
+              <LiHoje />
+            </>
+          }
+        />
+        <BarraDeFiltros
+          series={series}
+          tags={tagsData ?? []}
+          contagens={contagens}
+          total={total}
+          totalGeral={totalGeral}
+          ordens={ORDENS_COLECAO}
+          ordemPadrao="recentes"
+          valorAgrupado="1"
+          comEstado
+          comSemIsbn
+        />
       </div>
-
-      <ColecaoFilters series={series} tags={tagsData ?? []} />
 
       {itens.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum item encontrado com esses filtros.</p>
@@ -93,7 +100,7 @@ export default async function ColecaoPage({
         </SelecaoItens>
       ) : (
         <SelecaoItens itens={seletor}>
-        <div className="grid grid-cols-3 gap-x-3 gap-y-3.5 lg:grid-cols-[repeat(auto-fill,minmax(132px,1fr))] lg:gap-x-[18px] lg:gap-y-5">
+        <div className="grid grid-cols-3 gap-x-3 gap-y-3.5 lg:grid-cols-[repeat(auto-fill,minmax(120px,1fr))] lg:gap-x-4 lg:gap-y-5">
           {itens.map((item) => (
             <CardSelecionavel key={item.id} item={{ id: item.id, estado: item.estado, titulo: item.titulo }}>
               <ItemCard item={item} capaUrl={capaMap.get(item.capa_url ?? '') ?? null} de="/colecao" />
@@ -136,7 +143,7 @@ function ColecaoAgrupada({
               grupo.nome
             )}
           </h2>
-          <div className="grid grid-cols-3 gap-x-3 gap-y-3.5 lg:grid-cols-[repeat(auto-fill,minmax(132px,1fr))] lg:gap-x-[18px] lg:gap-y-5">
+          <div className="grid grid-cols-3 gap-x-3 gap-y-3.5 lg:grid-cols-[repeat(auto-fill,minmax(120px,1fr))] lg:gap-x-4 lg:gap-y-5">
             {grupo.itens.map((item) => (
               <CardSelecionavel key={item.id} item={{ id: item.id, estado: item.estado, titulo: item.titulo }}>
                 <ItemCard item={item} capaUrl={capaMap.get(item.capa_url ?? '') ?? null} de="/colecao" />

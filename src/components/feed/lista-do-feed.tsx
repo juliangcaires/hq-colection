@@ -1,26 +1,73 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Undo2 } from 'lucide-react'
+import { ListChecks, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { PostDoFeed } from '@/components/feed/post-do-feed'
 import { definirOcultosDoFeed, maisPosts, tirarPostDoFeed } from '@/app/(app)/feed/actions'
 import { aplicarFotoNosPosts, chaveDoPost, reinserirPost, TAMANHO_PAGINA_FEED, tituloDoOculto, type OcultoDoFeed, type PostDoFeed as Post } from '@/lib/feed'
 import { desembrulhar } from '@/lib/resultado'
+import { agruparPorDia, filtrarPosts, type FiltroDoFeed } from '@/lib/feed-tela'
+import type { ResumoDeLista } from '@/lib/listas'
+
+/** Com um filtro ligado, busca mais páginas sozinho até juntar isto (ou chegar ao teto de páginas). */
+const MINIMO_FILTRADO = 5
+const PAGINAS_AUTOMATICAS = 5
 
 /**
  * Posts já carregados no servidor + "Ver mais" (paginado pelo instante da marcação do último post).
  * "Tirar do feed" tira o card inteiro, avisa com "Desfazer" e guarda o que saiu na lista "Tirados do feed",
  * de onde dá para recolocar depois.
  */
-export function ListaDoFeed({ iniciais, ocultosIniciais }: { iniciais: Post[]; ocultosIniciais: OcultoDoFeed[] }) {
+export function ListaDoFeed({
+  iniciais,
+  ocultosIniciais,
+  listas,
+  hoje,
+  filtro,
+  apelido,
+}: {
+  iniciais: Post[]
+  ocultosIniciais: OcultoDoFeed[]
+  /** Listas que os amigos mexeram há pouco: entram na linha do tempo como um cartão pequeno. */
+  listas: ResumoDeLista[]
+  hoje: string
+  filtro: FiltroDoFeed
+  /** Só os posts de um amigo. */
+  apelido: string | null
+}) {
   const router = useRouter()
   const [posts, setPosts] = useState(iniciais)
   const [ocultos, setOcultos] = useState(ocultosIniciais)
   const [acabou, setAcabou] = useState(iniciais.length < TAMANHO_PAGINA_FEED)
   const [pendente, startTransition] = useTransition()
+  // Quantas páginas já foram buscadas sozinhas para o filtro atual.
+  const automaticas = useRef({ filtro: '', n: 0 })
+
+  const visiveis = filtrarPosts(posts, filtro, apelido)
+  const filtrando = filtro !== 'tudo' || apelido !== null
+  const faltam = filtrando && !acabou && !pendente && visiveis.length < MINIMO_FILTRADO
+  const chaveDoFiltro = `${filtro}:${apelido ?? ''}`
+
+  useEffect(() => {
+    if (!faltam) return
+    if (automaticas.current.filtro !== chaveDoFiltro) automaticas.current = { filtro: chaveDoFiltro, n: 0 }
+    if (automaticas.current.n >= PAGINAS_AUTOMATICAS) return
+    automaticas.current.n++
+    carregarMais()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [faltam, chaveDoFiltro, posts.length])
+
+  // Listas só na visão "tudo", e dentro do período já carregado (senão furariam a fila do "Ver mais").
+  const maisAntigo = posts[posts.length - 1]?.marcadoEm ?? ''
+  const linha = [
+    ...visiveis.map((post) => ({ quando: post.marcadoEm, post, lista: null })),
+    ...(filtrando ? [] : listas.filter((l) => acabou || l.atualizadaEm >= maisAntigo)).map((lista) => ({ quando: lista.atualizadaEm, post: null, lista })),
+  ].sort((a, b) => Date.parse(b.quando) - Date.parse(a.quando))
+  const dias = agruparPorDia(linha, (e) => e.quando, hoje)
 
   function carregarMais() {
     const ultimo = posts[posts.length - 1]
@@ -79,14 +126,25 @@ export function ListaDoFeed({ iniciais, ocultosIniciais }: { iniciais: Post[]; o
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {posts.length === 0 && (
+    <div className="flex flex-col gap-3.5">
+      {linha.length === 0 && !pendente && (
         <p className="rounded-2xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          Nada por aqui ainda. Quando você ou um amigo marcar uma leitura (com o feed ligado), ela aparece aqui.
+          {posts.length === 0
+            ? 'Nada por aqui ainda. Quando você ou um amigo marcar uma leitura (com o feed ligado), ela aparece aqui.'
+            : 'Nada com esse filtro nas leituras carregadas.'}
         </p>
       )}
-      {posts.map((p) => (
-        <PostDoFeed key={chaveDoPost(p)} post={p} onOcultar={tirar} onFoto={(m) => setPosts((atual) => aplicarFotoNosPosts(atual, m))} />
+      {dias.map((grupo) => (
+        <section key={grupo.dia} aria-label={grupo.rotulo} className="flex flex-col gap-3.5">
+          <h2 className="mt-1 text-xs font-semibold tracking-[0.08em] text-muted-foreground uppercase">{grupo.rotulo}</h2>
+          {grupo.itens.map((e) =>
+            e.post ? (
+              <PostDoFeed key={chaveDoPost(e.post)} post={e.post} onOcultar={tirar} onFoto={(m) => setPosts((atual) => aplicarFotoNosPosts(atual, m))} />
+            ) : (
+              <CartaoDeLista key={e.lista!.id} lista={e.lista!} />
+            )
+          )}
+        </section>
       ))}
       {!acabou && (
         <Button type="button" variant="outline" onClick={carregarMais} disabled={pendente} className="self-center">
@@ -110,5 +168,27 @@ export function ListaDoFeed({ iniciais, ocultosIniciais }: { iniciais: Post[]; o
         </details>
       )}
     </div>
+  )
+}
+
+function CartaoDeLista({ lista }: { lista: ResumoDeLista }) {
+  const obras = `${lista.qtd} ${lista.qtd === 1 ? 'obra' : 'obras'}`
+  const reacoes = lista.curtidas > 0 ? ` · ${lista.curtidas} ${lista.curtidas === 1 ? 'reação' : 'reações'}` : ''
+  return (
+    <article className="flex items-center gap-3 rounded-[18px] border border-dashed border-border-strong bg-card px-3.5 py-3">
+      <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-chart-5/15 text-chart-5">
+        <ListChecks className="size-5" />
+      </span>
+      <p className="min-w-0 flex-1 text-[13px] leading-snug">
+        <b>{lista.nome || lista.apelido || 'Alguém'}</b> <span className="text-muted-foreground">atualizou a lista</span> {lista.titulo}
+        <span className="block text-muted-foreground">
+          {obras}
+          {reacoes}
+        </span>
+      </p>
+      <Link href={`/listas/${lista.id}`} className="flex min-h-11 items-center text-[13px] text-link">
+        Abrir
+      </Link>
+    </article>
   )
 }

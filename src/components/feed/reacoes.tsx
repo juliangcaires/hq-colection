@@ -54,7 +54,10 @@ export function Reacoes({
   inicial,
   reagir,
   listarReacoes,
+  pilulas = false,
 }: {
+  /** Apresentação do feed: a sua reação numa pílula com o total, e as outras mais usadas ao lado. */
+  pilulas?: boolean
   alvoId: string
   inicial: ReacoesDoAlvo
   reagir: (alvo: string, reacao: ChaveDeReacao | null) => Promise<Resultado<void>>
@@ -131,7 +134,7 @@ export function Reacoes({
 
   return (
     <>
-      <div className="relative flex items-center">
+      <div className={cn('relative flex items-center', pilulas && 'h-9 rounded-full border', pilulas && (minha ? 'border-primary bg-primary/15' : 'border-border'))}>
         <Button
           type="button"
           variant="ghost"
@@ -139,7 +142,7 @@ export function Reacoes({
           onClick={() => definir(estado.minha ? null : REACAO_PADRAO)}
           aria-pressed={minha !== null}
           aria-label={minha ? `Remover reação: ${minha.rotulo}` : 'Curtir'}
-          className={cn('min-w-9', minha?.chave === REACAO_PADRAO && 'text-destructive')}
+          className={cn('min-w-9', minha?.chave === REACAO_PADRAO && 'text-destructive', pilulas && 'h-full rounded-full pr-1.5 pl-3')}
         >
           {minha && minha.chave !== REACAO_PADRAO ? (
             <span aria-hidden className="text-base leading-none">
@@ -149,9 +152,14 @@ export function Reacoes({
             <Heart className={cn(minha && 'fill-current')} aria-hidden />
           )}
         </Button>
+        {pilulas && total > 0 && (
+          <button type="button" onClick={verQuem} aria-haspopup="dialog" aria-label={`${total} ${total === 1 ? 'reação' : 'reações'}. Ver quem reagiu`} className="h-full px-1.5 text-[13px] font-semibold text-foreground tabular-nums">
+            {total}
+          </button>
+        )}
         {festa && <Festa key={festa.vez} reacao={festa.reacao} />}
         <Popover open={bandeja} onOpenChange={setBandeja}>
-          <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" className="w-7 px-0 text-muted-foreground" aria-label="Escolher reação" />}>
+          <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" className={cn('w-7 px-0 text-muted-foreground', pilulas && 'h-full rounded-full')} aria-label="Escolher reação" />}>
             <ChevronUp aria-hidden />
           </PopoverTrigger>
           <PopoverContent side="top" align="start" alignOffset={-36} initialFocus={focoInicial} className="reacao-bandeja w-auto flex-row gap-0 rounded-full p-1 motion-reduce:animate-none">
@@ -181,7 +189,25 @@ export function Reacoes({
         </Popover>
       </div>
 
-      {total > 0 && (
+      {pilulas &&
+        maisUsadas(estado)
+          .filter((r) => r.chave !== REACAO_PADRAO)
+          .slice(0, 2)
+          .map((r) => (
+            <button
+              key={r.chave}
+              type="button"
+              onClick={verQuem}
+              aria-haspopup="dialog"
+              aria-label={`${r.rotulo}: ${estado.contagens[r.chave]}. Ver quem reagiu`}
+              className="flex h-9 items-center gap-1 rounded-full border border-border px-2.5 text-[13px] font-bold text-warning-text tabular-nums"
+            >
+              <span aria-hidden>{r.emoji}</span>
+              {estado.contagens[r.chave]}
+            </button>
+          ))}
+
+      {!pilulas && total > 0 && (
         <Button type="button" variant="ghost" size="sm" onClick={verQuem} aria-haspopup="dialog" aria-label={`${total} ${total === 1 ? 'reação' : 'reações'}. Ver quem reagiu`} className="gap-1 px-1.5">
           <span aria-hidden className="flex text-sm leading-none">
             {maisUsadas(estado).map((r) => (

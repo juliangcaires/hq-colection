@@ -1,21 +1,32 @@
+/** As quatro abas da barra de baixo (o "+" não é uma rota). */
+export type Aba = '/' | '/colecao' | '/feed' | '/perfil'
+
+// Séries (inclusive `/serie/[id]`, no singular) e Desejos são abas dentro da Coleção.
+const DA_COLECAO = ['colecao', 'series', 'serie', 'desejos']
+// Páginas a que se chega pelo Perfil.
+const DO_PERFIL = ['perfil', 'diario', 'estatisticas', 'ranking', 'listas', 'amigos', 'emprestimos', 'tags', 'importar', 'configuracoes']
+// As que a sidebar lista por conta própria; as outras do Perfil acendem o próprio "Perfil".
+const PROPRIOS_DA_SIDEBAR = ['notificacoes', 'diario', 'estatisticas', 'listas', 'amigos']
+
+const primeiroSegmento = (pathname: string) => pathname.split('/')[1] ?? ''
+
 /**
- * A página de uma série não tem guia própria: a rota é `/serie/[id]`, no
- * singular, e sem esse apelido a navegação apagaria inteira ao abrir uma série.
- *
- * `/item/[id]` ficou de fora de propósito — um item se abre tanto da Coleção
- * quanto dos Desejos, então acender uma das duas erraria metade das vezes.
+ * Aba da barra de baixo que a rota acende, ou null. `/item/[id]` fica de fora de propósito: um item se abre de vários
+ * lugares, então acender uma aba erraria muitas vezes.
  */
-const APELIDOS: Record<string, string> = {
-  '/serie': '/series',
+export function abaAtiva(pathname: string): Aba | null {
+  const segmento = primeiroSegmento(pathname)
+  if (segmento === '') return '/'
+  if (segmento === 'feed') return '/feed'
+  if (DA_COLECAO.includes(segmento)) return '/colecao'
+  if (DO_PERFIL.includes(segmento)) return '/perfil'
+  return null
 }
 
-export function estaAtivo(href: string, pathname: string): boolean {
-  const primeiroSegmento = `/${pathname.split('/')[1] ?? ''}`
-  const rota = APELIDOS[primeiroSegmento] ?? pathname
-
-  // Início casaria com tudo por prefixo; só a rota exata acende.
-  if (href === '/') return rota === '/'
-  return rota === href || rota.startsWith(`${href}/`)
+/** Item da sidebar que a rota acende: os itens próprios dela primeiro, senão a mesma regra da barra de baixo. */
+export function itemAtivoNaSidebar(pathname: string): string | null {
+  const segmento = primeiroSegmento(pathname)
+  return PROPRIOS_DA_SIDEBAR.includes(segmento) ? `/${segmento}` : abaAtiva(pathname)
 }
 
 export function iniciais(email?: string): string {

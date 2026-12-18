@@ -12,17 +12,30 @@ export function FaixaFavoritos({
   hrefDoFavorito,
   titulo = 'Favoritos',
   className,
+  acao,
 }: {
   favoritos: Favorito[]
   /** Link de cada favorito (somente leitura); `null` deixa a capa sem link (ex.: volume único que o amigo não tem como abrir). */
   hrefDoFavorito?: (favorito: Favorito) => string | null
   titulo?: string
   className?: string
+  /** Link ao lado do título (ex.: "Trocar" no perfil); com ele a faixa aparece mesmo sem favoritos. */
+  acao?: { href: string; rotulo: string }
 }) {
-  if (favoritos.length === 0) return null
+  if (favoritos.length === 0 && !acao) return null
   return (
     <section aria-label={titulo} className={cn('flex flex-col gap-2', className)}>
-      <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{titulo}</h2>
+      {acao ? (
+        <div className="flex items-center justify-between">
+          <h2 className="font-heading text-[19px] font-bold text-foreground">{titulo}</h2>
+          <Link href={acao.href} className="flex min-h-11 items-center text-sm text-link hover:underline">
+            {acao.rotulo}
+          </Link>
+        </div>
+      ) : (
+        <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{titulo}</h2>
+      )}
+      {favoritos.length === 0 && <p className="text-sm text-muted-foreground">Nenhum favorito escolhido ainda.</p>}
       <ol className="grid max-w-xl grid-cols-4 gap-2 sm:gap-3">
         {favoritos.map((f) => {
           const capa = (
