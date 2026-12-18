@@ -1,8 +1,9 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { Avatar } from '@/components/ui/avatar'
-import { avaliacaoDoPost, chaveDoPost, tempoRelativo, tituloDoPost, urlDeCapaDoFeed, type PostDoFeed } from '@/lib/feed'
+import { avaliacaoDoPost, chaveDoPost, tempoRelativo, urlDeCapaDoFeed, type PostDoFeed } from '@/lib/feed'
 import { totalDeReacoes } from '@/lib/reacoes'
+import { tituloNaLinha, verboDoPost } from '@/lib/feed-tela'
 
 function formatarNota(nota: number): string {
   return nota.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
@@ -22,7 +23,7 @@ export function AmigosRecentes({ posts }: { posts: PostDoFeed[] }) {
             <Link href="/feed" className="flex items-center gap-3 px-3.5 py-2.5">
               <Avatar apelido={post.apelido} nome={nome} url={post.avatarUrl} size={36} />
               <span className="min-w-0 flex-1 text-[13px] leading-snug">
-                <b>{nome}</b> <span className="text-muted-foreground">leu</span> {tituloDoPost(post)}
+                <b>{nome}</b> <span className="text-muted-foreground">{verboDoPost(post)}</span> {tituloNaLinha(post)}
                 {nota !== null && <span className="whitespace-nowrap"> · ★ {formatarNota(nota)}</span>}
                 <span className="block text-xs text-muted-foreground">
                   {tempoRelativo(post.marcadoEm)}

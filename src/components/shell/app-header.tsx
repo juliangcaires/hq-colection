@@ -5,10 +5,10 @@ import { usePathname } from 'next/navigation'
 import { Search } from 'lucide-react'
 import { Sino } from './sino'
 
-/** Cabeçalho do celular. Início (saudação) e Perfil têm o próprio topo, então aqui some. */
+/** Cabeçalho do celular. Início, Feed e Perfil têm o próprio topo, então aqui some. */
 export function AppHeader() {
   const pathname = usePathname()
-  if (pathname === '/' || pathname === '/perfil') return null
+  if (pathname === '/' || pathname === '/feed' || pathname === '/perfil') return null
 
   return (
     <header className="flex items-center justify-between px-5 pt-3 lg:hidden">

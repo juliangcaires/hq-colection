@@ -32,7 +32,10 @@ export function InteracaoSocial({
   acoes,
   reacoes,
   comentarios: comentariosIniciais,
+  noFeed = false,
 }: {
+  /** Rodapé do cartão do feed: reações em pílulas e "N comentários" à direita. */
+  noFeed?: boolean
   alvoId: string
   acoes: AcoesDeInteracao
   reacoes: ReacoesDoAlvo
@@ -121,15 +124,24 @@ export function InteracaoSocial({
 
   return (
     <>
-      <div className="flex items-center gap-1 border-t border-border pt-2">
-        <Reacoes alvoId={itemId} inicial={reacoes} reagir={reagir} listarReacoes={listarReacoes} />
-        <Button type="button" variant="ghost" size="sm" onClick={alternarComentarios} aria-expanded={aberto} aria-label="Comentários">
-          <MessageCircle aria-hidden /> {totalComentarios > 0 ? totalComentarios : ''}
+      <div className={cn('flex items-center border-t border-border', noFeed ? 'flex-wrap gap-2 px-3.5 py-2.5' : 'gap-1 pt-2')}>
+        <Reacoes alvoId={itemId} inicial={reacoes} reagir={reagir} listarReacoes={listarReacoes} pilulas={noFeed} />
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={alternarComentarios}
+          aria-expanded={aberto}
+          aria-label={noFeed && totalComentarios > 0 ? undefined : noFeed ? 'Comentar' : 'Comentários'}
+          className={cn(noFeed && 'ml-auto h-9 text-[13px] text-muted-foreground')}
+        >
+          <MessageCircle aria-hidden />{' '}
+          {noFeed ? (totalComentarios > 0 ? `${totalComentarios} ${totalComentarios === 1 ? 'comentário' : 'comentários'}` : 'Comentar') : totalComentarios > 0 ? totalComentarios : ''}
         </Button>
       </div>
 
       {aberto && (
-        <div className="flex flex-col gap-3">
+        <div className={cn('flex flex-col gap-3', noFeed && 'border-t border-border px-3.5 py-3')}>
           {comentarios?.map((c) => (
             <div key={c.id} className="flex gap-2">
               <Avatar apelido={c.apelido} nome={c.nome} url={c.avatarUrl} size={28} />
