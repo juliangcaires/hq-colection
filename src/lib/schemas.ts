@@ -58,6 +58,8 @@ export const itemInputSchema = z.object({
   critica_privada: z.boolean().optional(),
   /** Crítica com spoiler: os outros veem um cartão recolhido (0024). */
   critica_spoiler: z.boolean().optional(),
+  /** Leitura antiga: marca como lido sem criar post no feed (0047). Só vale no momento em que vira lido. */
+  feed_sem_post: z.boolean().optional(),
   /** Principal do grupo de exemplares do mesmo volume (no cadastro: o item novo entra no grupo dele); ausente = não mexe, null = desvincula. */
   variante_de: z.string().uuid().optional().nullable(),
   /** A capa deste exemplar é variante (0041), com ou sem o volume normal. Ausente = não mexe. */

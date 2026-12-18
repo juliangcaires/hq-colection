@@ -19,6 +19,7 @@ import { ChegouButton } from '@/components/itens/chegou-button'
 import { dataBr as dataBrDe, estaACaminho, estaAtrasado, textoDaChegada } from '@/lib/a-caminho'
 import { hojeIso } from '@/lib/datas'
 import { MarcarLidoDialog } from '@/components/itens/marcar-lido-dialog'
+import { OpcaoLeituraAntiga } from '@/components/itens/opcao-leitura-antiga'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
 import { SegmentedControl } from '@/components/ui/segmented-control'
@@ -94,6 +95,8 @@ export function ItemForm({
   const [lidoEm, setLidoEm] = useState(item?.lido_em ?? '')
   const [criticaPrivada, setCriticaPrivada] = useState(item?.critica_privada ?? false)
   const [criticaSpoiler, setCriticaSpoiler] = useState(item?.critica_spoiler ?? false)
+  // Leitura antiga (0047): só existe quando este "Salvar" é o que marca o item como lido.
+  const [antiga, setAntiga] = useState(false)
   // Foto da crítica (0043): preparada aqui, enviada no "Salvar" depois do texto.
   const [fotoNova, setFotoNova] = useState<FotoNova | null>(null)
   const [tirarFoto, setTirarFoto] = useState(false)
@@ -217,6 +220,7 @@ export function ItemForm({
           lido_em: estado === 'lido' ? lidoEm || null : null,
           critica_privada: criticaPrivada,
           critica_spoiler: criticaSpoiler,
+          ...(estado === 'lido' && item?.estado !== 'lido' && antiga && { feed_sem_post: true }),
           capa_variante: capaVariante,
           capa_variante_nome: capaVariante ? capaVarianteNome.trim() || null : null,
           // Desejo: com a marcação, grava pedido (padrão hoje) e previsão; sem ela, limpa. Comprado/lido: não manda
@@ -850,6 +854,7 @@ export function ItemForm({
                 </label>
                 <p className="pl-6 text-xs text-muted-foreground">Quem vê sua crítica encontra um cartão fechado e abre se quiser. Para você, ela aparece normal.</p>
               </div>
+              {item?.estado !== 'lido' && <OpcaoLeituraAntiga marcada={antiga} onMudar={setAntiga} desabilitado={isPending} />}
             </section>
           )}
 

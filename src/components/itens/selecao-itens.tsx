@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { MarcarLidoDialog } from '@/components/itens/marcar-lido-dialog'
+import { OpcaoLeituraAntiga } from '@/components/itens/opcao-leitura-antiga'
 import { AdquirirDialog } from '@/components/itens/adquirir-button'
 import { ACaminhoDialog } from '@/components/itens/a-caminho-dialog'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
@@ -37,6 +38,8 @@ export function SelecaoItens({ itens, children }: { itens: ItemSelecionavel[]; c
   const [adquirindo, setAdquirindo] = useState(false)
   const [marcandoACaminho, setMarcandoACaminho] = useState(false)
   const [avaliando, setAvaliando] = useState(false)
+  // Leitura antiga (0047), para a marcação direta de 2+ itens; com um só, a opção está no diálogo.
+  const [antiga, setAntiga] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   function alternar(id: string, estado: EstadoItem) {
@@ -49,6 +52,7 @@ export function SelecaoItens({ itens, children }: { itens: ItemSelecionavel[]; c
   }
 
   function sair() {
+    setAntiga(false)
     setSelecionando(false)
     setSelecionados(new Map())
   }
@@ -69,7 +73,7 @@ export function SelecaoItens({ itens, children }: { itens: ItemSelecionavel[]; c
     }
     startTransition(async () => {
       try {
-        const n = desembrulhar(await marcarLidoEmLote(ids))
+        const n = desembrulhar(await marcarLidoEmLote(ids, undefined, antiga))
         toast.success(`${n} ${n === 1 ? 'item marcado' : 'itens marcados'} como lido`)
         sair()
         router.refresh()
@@ -162,6 +166,7 @@ export function SelecaoItens({ itens, children }: { itens: ItemSelecionavel[]; c
               >
                 Marcar como lido
               </Button>
+              {podeMarcarLido && ids.length > 1 && <OpcaoLeituraAntiga marcada={antiga} onMudar={setAntiga} desabilitado={isPending} />}
               <Button
                 variant="outline"
                 className="h-11"

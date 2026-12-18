@@ -9,6 +9,7 @@ import { Estrelas } from '@/components/ui/estrelas'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { OpcaoLeituraAntiga } from '@/components/itens/opcao-leitura-antiga'
 import { OpcaoRadio } from '@/components/series/opcao-radio'
 import {
   desfazerMarcacaoSerie,
@@ -60,6 +61,7 @@ export function MarcarSerieLidaDialog({
   const [nota, setNota] = useState<number | null>(null)
   const [critica, setCritica] = useState('')
   const [modo, setModo] = useState<ModoMarcacaoSerie>('serie_e_sem_nota')
+  const [antiga, setAntiga] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   const textoCritica = critica.trim()
@@ -86,11 +88,13 @@ export function MarcarSerieLidaDialog({
             modo,
             nota: comAvaliacao ? nota : null,
             critica: comAvaliacao ? textoCritica || null : null,
+            semPost: antiga,
           }),
         )
         setAberto(false)
         setNota(null)
         setCritica('')
+        setAntiga(false)
         toast.success(`${plural(r.marcados, 'volume marcado', 'volumes marcados')} como lido${r.marcados === 1 ? '' : 's'}`, {
           duration: 10_000,
           action: { label: 'Desfazer', onClick: () => desfazer(r.snapshot) },
@@ -181,6 +185,8 @@ export function MarcarSerieLidaDialog({
               />
             </div>
           )}
+
+          {resumo.comprados > 0 && <OpcaoLeituraAntiga marcada={antiga} onMudar={setAntiga} desabilitado={isPending} />}
 
           <DialogFooter>
             <Button variant="outline" onClick={() => enviar(false)} disabled={isPending || resumo.comprados === 0}>

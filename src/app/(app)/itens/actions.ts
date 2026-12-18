@@ -68,6 +68,8 @@ function dadosDoItem(p: ItemInput) {
     lido_em: p.estado === 'lido' ? p.lido_em || null : null,
     critica_privada: p.critica_privada,
     critica_spoiler: p.critica_spoiler,
+    // "Leitura antiga" (0047): a chave só vai marcada, para nada mudar em quem não usa a opção.
+    ...(p.estado === 'lido' && p.feed_sem_post && { feed_sem_post: true }),
     // Chave só quando informada: no banco, ausente mantém o vínculo atual (formulários que não conhecem variante).
     ...(p.variante_de !== undefined && { variante_de: p.variante_de || null }),
     // Capa variante (0041): idem; o nome só acompanha a marca.
@@ -110,7 +112,7 @@ async function createItemImpl(input: ItemInput) {
   // Catálogo é acessório: nunca derruba o salvamento (a função não lança).
   await alimentarCatalogoComItem(supabase, data as string, catalogoDoItem(parsed))
   await gravarChaveDoItem(supabase, data as string)
-  if (parsed.estado === 'lido') await avisarLeituraPorPush(supabase, data as string)
+  if (parsed.estado === 'lido' && !parsed.feed_sem_post) await avisarLeituraPorPush(supabase, data as string)
 
   revalidateListagens()
   return data as string
@@ -134,7 +136,7 @@ async function updateItemImpl(id: string, input: ItemInput) {
 
   await alimentarCatalogoComItem(supabase, itemId, catalogoDoItem(parsed))
   await gravarChaveDoItem(supabase, itemId)
-  if (parsed.estado === 'lido') await avisarLeituraPorPush(supabase, itemId)
+  if (parsed.estado === 'lido' && !parsed.feed_sem_post) await avisarLeituraPorPush(supabase, itemId)
 
   revalidateListagens(itemId)
 }
@@ -351,7 +353,8 @@ export async function removerItensEmLote(itemIds: string[]) {
 }
 
 /** Marca vários itens comprados como lidos. Só vale para quem está "comprado": desejo ainda não foi lido. */
-async function marcarLidoEmLoteImpl(itemIds: string[], avaliacao?: AvaliacaoLeitura) {
+async function marcarLidoEmLoteImpl(itemIds: string[], avaliacao?: AvaliacaoLeitura, leituraAntiga?: boolean) {
+  const semPost = z.boolean().optional().parse(leituraAntiga) === true
   const ids = idsEmLoteSchema.parse(itemIds)
   const av = avaliacaoSchema.parse(avaliacao ?? {})
   const supabase = await createClient()
@@ -360,13 +363,18 @@ async function marcarLidoEmLoteImpl(itemIds: string[], avaliacao?: AvaliacaoLeit
   // Estado, nota e crítica na mesma escrita: não existe "lido" sem a avaliação que acabou de ser dada.
   const { data, error } = await supabase
     .from('itens')
-    .update({ estado: 'lido', ...(av.nota != null && { nota: av.nota }), ...(av.critica && { critica: av.critica }) })
+    .update({
+      estado: 'lido',
+      ...(av.nota != null && { nota: av.nota }),
+      ...(av.critica && { critica: av.critica }),
+      ...(semPost && { feed_sem_post: true }),
+    })
     .in('id', ids)
     .eq('estado', 'comprado')
     .select('id')
   if (error) throw new Error(error.message)
   if (!data || data.length === 0) throw new ErroDeNegocio('Só itens comprados podem ser marcados como lidos.')
-  await avisarLeituraPorPush(supabase, ids[0])
+  if (!semPost) await avisarLeituraPorPush(supabase, ids[0])
 
   revalidateListagens()
   revalidatePath('/series')
@@ -374,8 +382,8 @@ async function marcarLidoEmLoteImpl(itemIds: string[], avaliacao?: AvaliacaoLeit
   return data.length
 }
 
-export async function marcarLidoEmLote(itemIds: string[], avaliacao?: AvaliacaoLeitura) {
-  return executar(() => marcarLidoEmLoteImpl(itemIds, avaliacao))
+export async function marcarLidoEmLote(itemIds: string[], avaliacao?: AvaliacaoLeitura, leituraAntiga?: boolean) {
+  return executar(() => marcarLidoEmLoteImpl(itemIds, avaliacao, leituraAntiga))
 }
 
 const itemDoLoteSchema = avaliacaoSchema.extend({
@@ -384,6 +392,8 @@ const itemDoLoteSchema = avaliacaoSchema.extend({
 })
 
 const loteDeLeiturasSchema = z.object({
+  /** Leitura antiga: o lote inteiro fica fora do feed (0047). */
+  semPost: z.boolean().optional(),
   data: dataDeLeituraSchema.nullish(),
   itens: z.array(itemDoLoteSchema).min(1, 'Selecione ao menos um volume').max(MAX_VOLUMES_DO_LOTE, `No máximo ${MAX_VOLUMES_DO_LOTE} volumes por vez`),
 })
@@ -394,7 +404,7 @@ const loteDeLeiturasSchema = z.object({
  * volume não puder ser marcado, nenhum é. Mesma regra do "Marcar como lido" em lote: só volume comprado.
  */
 async function registrarLeiturasEmLoteImpl(input: z.input<typeof loteDeLeiturasSchema>) {
-  const { data: dataBruta, itens } = loteDeLeiturasSchema.parse(input)
+  const { data: dataBruta, itens, semPost } = loteDeLeiturasSchema.parse(input)
   const data = dataBruta ? validarDataDeLeitura(dataBruta, hojeIso(FUSO_DO_APP)) : null
   const supabase = await createClient()
 
@@ -406,9 +416,10 @@ async function registrarLeiturasEmLoteImpl(input: z.input<typeof loteDeLeiturasS
       critica: i.critica || null,
       critica_spoiler: i.critica ? (i.critica_spoiler ?? false) : false,
     })),
+    ...(semPost && { p_sem_post: true }),
   })
   if (error) lancarErroRpc(error)
-  await avisarLeituraPorPush(supabase, itens[0].item_id)
+  if (!semPost) await avisarLeituraPorPush(supabase, itens[0].item_id)
 
   revalidateListagens()
   revalidatePath('/series')
@@ -605,6 +616,8 @@ export type ResumoMarcacaoSerie = {
 }
 
 const marcarSerieSchema = z.object({
+  /** Leitura antiga: os volumes marcados não viram post (0047). */
+  semPost: z.boolean().optional(),
   serieId: z.string().uuid(),
   modo: z.enum(['serie', 'serie_e_sem_nota', 'serie_e_todos']).default('serie_e_sem_nota'),
   nota: notaSchema.nullish(),
@@ -643,7 +656,7 @@ function revalidarSerie(serieId: string, itemIds: string[] = []) {
  * transacional). Nota e crítica são opcionais ("Pular" só marca). A crítica nunca sobrescreve a de um volume.
  */
 async function marcarSerieComoLidaImpl(input: z.input<typeof marcarSerieSchema>): Promise<ResumoMarcacaoSerie> {
-  const { serieId, modo, nota, critica } = marcarSerieSchema.parse(input)
+  const { serieId, modo, nota, critica, semPost } = marcarSerieSchema.parse(input)
   const supabase = await createClient()
 
   const { data, error } = await supabase.rpc('serie_marcar_lida', {
@@ -652,6 +665,7 @@ async function marcarSerieComoLidaImpl(input: z.input<typeof marcarSerieSchema>)
     p_critica: critica || null,
     p_modo: modo,
     p_marcar_lidos: true,
+    ...(semPost && { p_sem_post: true }),
   })
   if (error) lancarErroRpc(error)
 
@@ -662,7 +676,7 @@ async function marcarSerieComoLidaImpl(input: z.input<typeof marcarSerieSchema>)
     desejos_ignorados: number
     snapshot: SnapshotMarcacaoSerie
   }
-  if (r.marcados > 0) await avisarLeituraPorPush(supabase, serieId)
+  if (r.marcados > 0 && !semPost) await avisarLeituraPorPush(supabase, serieId)
   revalidarSerie(serieId, r.snapshot.itens.map((i) => i.id))
   return {
     marcados: r.marcados,
