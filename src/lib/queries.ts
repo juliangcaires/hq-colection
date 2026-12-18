@@ -304,11 +304,34 @@ export async function listarFilaDeLeitura(
   return (data ?? []) as unknown as ItemDeLista[]
 }
 
+/** Data de aquisição e editora de um item (a dele ou a da série), para o destaque "Próxima leitura". */
+export async function detalhesDaProximaLeitura(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: SupabaseClient<any>,
+  itemId: string
+): Promise<{ dataAquisicao: string | null; editora: string | null }> {
+  type Vinculo = { tags: { nome: string; tipo: TipoTag } | null }
+  const { data, error } = await supabase
+    .from('itens')
+    .select('data_aquisicao, item_tags(tags(nome, tipo)), serie:series(serie_tags(tags(nome, tipo)))')
+    .eq('id', itemId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  const linha = data as unknown as { data_aquisicao: string | null; item_tags: Vinculo[] | null; serie: { serie_tags: Vinculo[] | null } | null } | null
+  const vinculos = [...(linha?.item_tags ?? []), ...(linha?.serie?.serie_tags ?? [])]
+  return {
+    dataAquisicao: linha?.data_aquisicao ?? null,
+    editora: vinculos.find((v) => v.tags?.tipo === 'editora')?.tags?.nome ?? null,
+  }
+}
+
 export type SerieComFuros = {
   id: string
   nome: string
   tipo: TipoObra
   faltantes: number[]
+  /** O total declarado ou, sem ele, o maior número conhecido (0027). */
+  total: number | null
 }
 
 /**
@@ -324,11 +347,11 @@ export async function listarSeriesComFuros(
   const { data, error } = await supabase.rpc('series_com_resumo', { p_padrao: null })
   if (error) throw new Error(error.message)
 
-  return ((data ?? []) as (SerieComFuros & { completa: boolean })[])
+  return ((data ?? []) as (Omit<SerieComFuros, 'total'> & { total_volumes: number | null; maximo_conhecido: number | null })[])
     .filter((s) => s.faltantes.length > 0)
     .sort((a, b) => a.faltantes.length - b.faltantes.length)
     .slice(0, limite)
-    .map(({ id, nome, tipo, faltantes }) => ({ id, nome, tipo, faltantes }))
+    .map(({ id, nome, tipo, faltantes, total_volumes, maximo_conhecido }) => ({ id, nome, tipo, faltantes, total: total_volumes || maximo_conhecido }))
 }
 
 export type ItemDoRanking = ItemDeLista & { nota: number; critica: string | null; critica_spoiler: boolean; melhor_da_serie: boolean }

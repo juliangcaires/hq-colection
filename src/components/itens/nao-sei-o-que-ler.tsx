@@ -66,7 +66,7 @@ function Leque({ sugestoes }: { sugestoes: SugestaoDeLeitura[] }) {
 }
 
 /** "Não sei o que ler": gira uma roleta de capas e recomenda ao acaso uma leitura pendente, de qualquer editora ou de uma só. */
-export function NaoSeiOQueLer({ className }: { className?: string }) {
+export function NaoSeiOQueLer({ className, compacto = false }: { className?: string; /** Só o ícone do dado, num botão quadrado. */ compacto?: boolean }) {
   const [aberto, setAberto] = useState(false)
   const [fase, setFase] = useState<Fase>({ nome: 'carregando' })
   const [sugestoes, setSugestoes] = useState<SugestaoDeLeitura[]>([])
@@ -177,8 +177,15 @@ export function NaoSeiOQueLer({ className }: { className?: string }) {
 
   return (
     <>
-      <Button type="button" variant="outline" className={cn('h-12 gap-2 text-base', className)} onClick={abrir}>
-        <Dices aria-hidden className="size-5" /> Não sei o que ler
+      <Button
+        type="button"
+        variant="outline"
+        aria-label={compacto ? 'Não sei o que ler' : undefined}
+        className={cn(compacto ? 'size-11 shrink-0 rounded-xl p-0' : 'h-12 gap-2 text-base', className)}
+        onClick={abrir}
+      >
+        <Dices aria-hidden className="size-5" />
+        {!compacto && ' Não sei o que ler'}
       </Button>
 
       <Dialog open={aberto} onOpenChange={(v) => (v ? setAberto(true) : fechar())}>
