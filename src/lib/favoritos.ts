@@ -114,6 +114,13 @@ export async function carregarFavoritosDoAmigo(supabase: Cliente, apelido: strin
   return favoritosDaVitrine(data as Linha[] | null, { tipo: 'amigo', apelido })
 }
 
+/** Os favoritos como os amigos os veem ("Ver como amigo", 0049). */
+export async function carregarFavoritosDaPrevia(supabase: Cliente): Promise<Favorito[]> {
+  const { data, error } = await supabase.rpc('previa_favoritos')
+  if (error) throw new Error(error.message)
+  return favoritosDaVitrine(data as Linha[] | null, { tipo: 'previa' })
+}
+
 /**
  * Os favoritos visíveis pelo link público (0037): uma chamada só, pelo token e pelo escopo do próprio link (série pede
  * "séries"; avulso pede "coleção"). Link inválido, revogado ou sem favoritos visíveis: vazio, sem distinguir o motivo.

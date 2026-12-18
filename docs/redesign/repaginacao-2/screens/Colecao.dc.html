@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Coleção com filtros enxutos</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#100d16}
+a{color:#b9a6ff;text-decoration:none}a:hover{color:#d4c8ff}
+.hd{font-family:'Bricolage Grotesque',sans-serif}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; position: relative; overflow: hidden; background: #100d16; color: #f1eef7; font-family: 'IBM Plex Sans', sans-serif; box-sizing: border-box">
+
+  <header style="padding: 14px 20px 0; display: flex; flex-direction: column; gap: 12px">
+    <div style="display: flex; align-items: baseline; justify-content: space-between">
+      <h1 class="hd" style="margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em">Coleção</h1>
+      <span style="font-size: 13px; color: #a89cc4">132 de 248</span>
+    </div>
+    <nav aria-label="Seções da coleção" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid #2b2540">
+      <a href="#" aria-current="page" style="height: 44px; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 600; color: #f1eef7; box-shadow: inset 0 -2px 0 #8b6cf5">Itens</a>
+      <a href="#" style="height: 44px; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #a89cc4">Séries</a>
+      <a href="#" style="height: 44px; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #a89cc4">Desejos <span style="margin-left: 6px; font-size: 11px; color: #f0c48a">31</span></a>
+    </nav>
+  </header>
+
+  <section aria-label="Busca e filtros" style="padding: 14px 20px 0; display: flex; flex-direction: column; gap: 10px">
+    <div style="display: flex; gap: 8px">
+      <label style="flex: 1; position: relative; display: flex">
+        <span style="position: absolute; left: 14px; top: 14px; color: #a89cc4; display: flex"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></span>
+        <input type="search" aria-label="Buscar na coleção" placeholder="Título, série, ISBN, autor…" style="width: 100%; height: 46px; box-sizing: border-box; border-radius: 12px; border: 1px solid #4e4569; background: #1b1726; color: #f1eef7; padding: 0 12px 0 40px; font: 14px 'IBM Plex Sans', sans-serif">
+      </label>
+      <a href="Filtros.dc.html" aria-label="Filtros, 3 ativos" style="width: 46px; height: 46px; flex-shrink: 0; box-sizing: border-box; border-radius: 12px; border: 1px solid #8b6cf5; background: rgba(139,108,245,.15); color: #f1eef7; display: flex; align-items: center; justify-content: center; position: relative"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></svg><span style="position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 10px; background: #8b6cf5; color: #100d16; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">3</span></a>
+    </div>
+
+    <div style="display: flex; gap: 8px; margin: 0 -20px; padding: 0 20px; overflow: hidden">
+      <button style="flex-shrink: 0; height: 36px; padding: 0 10px 0 14px; border-radius: 18px; border: 1px solid #8b6cf5; background: rgba(139,108,245,.15); color: #f1eef7; font: 13px 'IBM Plex Sans', sans-serif; display: flex; align-items: center; gap: 6px"><span style="color: #a89cc4">Estado</span> Comprado <span aria-hidden="true" style="color: #b9a6ff">✕</span></button>
+      <button style="flex-shrink: 0; height: 36px; padding: 0 10px 0 14px; border-radius: 18px; border: 1px solid #8b6cf5; background: rgba(139,108,245,.15); color: #f1eef7; font: 13px 'IBM Plex Sans', sans-serif; display: flex; align-items: center; gap: 6px"><span style="color: #a89cc4">Editora</span> Panini, JBC <span aria-hidden="true" style="color: #b9a6ff">✕</span></button>
+      <button style="flex-shrink: 0; height: 36px; padding: 0 10px 0 14px; border-radius: 18px; border: 1px solid #8b6cf5; background: rgba(139,108,245,.15); color: #f1eef7; font: 13px 'IBM Plex Sans', sans-serif; display: flex; align-items: center; gap: 6px">Mangá <span aria-hidden="true" style="color: #b9a6ff">✕</span></button>
+    </div>
+
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <button style="height: 40px; padding: 0 4px; border: 0; background: transparent; color: #f1eef7; font: 13px 'IBM Plex Sans', sans-serif; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"></path></svg>Mais recentes</button>
+      <div role="group" aria-label="Exibição" style="display: flex; padding: 3px; gap: 2px; border-radius: 10px; background: #14111d; border: 1px solid #2b2540">
+        <button aria-pressed="true" aria-label="Grade" style="width: 40px; height: 34px; border: 0; border-radius: 8px; background: #f1eef7; color: #100d16; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect></svg></button>
+        <button aria-pressed="false" aria-label="Agrupar por série" style="width: 40px; height: 34px; border: 0; border-radius: 8px; background: transparent; color: #a89cc4; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5z"></path><path d="m3 13 9 5 9-5"></path></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <div style="padding: 6px 20px 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 12px; row-gap: 14px">
+    <sc-for list="{{itens}}" as="c" hint-placeholder-count="9">
+      <div style="display: flex; flex-direction: column; gap: 5px">
+        <div style="position: relative; aspect-ratio: 2 / 3; border-radius: 8px; background: {{c.cor}}; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); display: flex; align-items: flex-end; padding: 8px; box-sizing: border-box"><span class="hd" style="font-weight: 800; font-size: 13px; line-height: 1.05">{{c.t}}</span></div>
+        <span style="font-size: 12px"><b>{{c.n}}</b> <span style="color: #a89cc4">{{c.s}}</span></span>
+      </div>
+    </sc-for>
+  </div>
+
+  <nav aria-label="Navegação principal" style="position: absolute; left: 0; right: 0; bottom: 0; height: 84px; background: rgba(20,17,29,.96); border-top: 1px solid #2b2540; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: start; padding-top: 6px; box-sizing: border-box">
+    <a href="Main.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: #a89cc4"><span style="padding: 4px 16px; display: flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></svg></span>Início</a>
+    <a href="#" aria-current="page" style="display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; font-weight: 600; color: #f1eef7"><span style="padding: 4px 16px; border-radius: 14px; background: rgba(139,108,245,.2); display: flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"></rect><rect x="14" y="3" width="7" height="7" rx="1"></rect><rect x="3" y="14" width="7" height="7" rx="1"></rect><rect x="14" y="14" width="7" height="7" rx="1"></rect></svg></span>Coleção</a>
+    <button aria-label="Adicionar item" style="justify-self: center; margin-top: -16px; width: 56px; height: 56px; border-radius: 28px; border: 0; background: #8b6cf5; color: #100d16; box-shadow: 0 8px 20px rgba(139,108,245,.4); display: flex; align-items: center; justify-content: center"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+    <a href="#" style="display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: #a89cc4"><span style="padding: 4px 16px; display: flex"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 4h16v16H4z"></path><path d="M8 9h8M8 13h8M8 17h5"></path></svg></span>Feed</a>
+    <a href="Perfil.dc.html" style="display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11px; color: #a89cc4"><span style="padding: 2px 16px; display: flex"><span class="hd" style="width: 26px; height: 26px; border-radius: 13px; background: #8b6cf5; color: #100d16; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center">JO</span></span>Perfil</a>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {
+      itens: [
+        { t: 'Vagabond #12', n: '#12', s: 'Vagabond', cor: '#5a3b2a' },
+        { t: 'Berserk #9', n: '#9', s: 'Berserk', cor: '#3a3226' },
+        { t: 'Monster #7', n: '#7', s: 'Monster', cor: '#3c4a3a' },
+        { t: 'Akira #2', n: '#2', s: 'Akira', cor: '#7a3a2a' },
+        { t: 'Vagabond #13', n: '#13', s: 'Vagabond', cor: '#4a3326' },
+        { t: 'Pluto #1', n: '#1', s: 'Pluto', cor: '#2a3a4a' },
+        { t: 'Berserk #10', n: '#10', s: 'Berserk', cor: '#2f2a24' },
+        { t: 'Dorohedoro #4', n: '#4', s: 'Dorohedoro', cor: '#4a2a3a' },
+        { t: 'Monster #8', n: '#8', s: 'Monster', cor: '#33402f' }
+      ]
+    };
+  }
+}
+</script>
+</body>
+</html>

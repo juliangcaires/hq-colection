@@ -9,6 +9,7 @@ import { lerFiltrosDaUrl, lerLimite } from '@/lib/filtros-url'
 import { CarregarMais } from '@/components/itens/carregar-mais'
 import { CardSelecionavel, SelecaoItens } from '@/components/itens/selecao-itens'
 import { LiHoje } from '@/components/itens/li-hoje'
+import { AbasDaColecao } from '@/components/colecao/abas-da-colecao'
 
 type SearchParams = {
   limite?: string
@@ -82,6 +83,8 @@ export default async function ColecaoPage({
         </h1>
         <LiHoje />
       </div>
+
+      <AbasDaColecao ativa="/colecao" />
 
       <ColecaoFilters series={series} tags={tagsData ?? []} />
 

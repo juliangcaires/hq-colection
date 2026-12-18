@@ -2,43 +2,36 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Bell, BarChart3, BookMarked, FileUp, Heart, House, ListChecks, Newspaper, Layers, LayoutGrid, Plus, Settings, Tags, Trophy, Users, HandHelping } from 'lucide-react'
+import { BarChart3, Bell, BookMarked, House, LayoutGrid, ListChecks, Newspaper, Plus, User, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { estaAtivo } from '@/lib/nav'
+import { itemAtivoNaSidebar } from '@/lib/nav'
 import { Avatar } from '@/components/ui/avatar'
-import type { ContaDoUsuario } from './account-sheet'
-import { SeloDoContador } from './sino'
-import { useQuickAdd } from '@/components/quick-add/quick-add-provider'
 import { Button } from '@/components/ui/button'
+import { useQuickAdd } from '@/components/quick-add/quick-add-provider'
+import { nomeDaConta, type ContaDoUsuario } from './conta'
+import { SeloDoContador } from './sino'
 
 const PRINCIPAL = [
   { href: '/', label: 'Início', Icon: House },
   { href: '/feed', label: 'Feed', Icon: Newspaper },
-  { href: '/notificacoes', label: 'Notificações', Icon: Bell },
   { href: '/colecao', label: 'Coleção', Icon: LayoutGrid },
-  { href: '/series', label: 'Séries', Icon: Layers },
-  { href: '/desejos', label: 'Desejos', Icon: Heart },
-  { href: '/ranking', label: 'Ranking', Icon: Trophy },
+  { href: '/notificacoes', label: 'Notificações', Icon: Bell },
+]
+const VOCE = [
+  { href: '/perfil', label: 'Perfil', Icon: User },
   { href: '/diario', label: 'Diário', Icon: BookMarked },
   { href: '/estatisticas', label: 'Estatísticas', Icon: BarChart3 },
-]
-const SECUNDARIA = [
-  { href: '/amigos', label: 'Amigos', Icon: Users },
   { href: '/listas', label: 'Listas', Icon: ListChecks },
-  { href: '/emprestimos', label: 'Empréstimos', Icon: HandHelping },
-  { href: '/tags', label: 'Tags', Icon: Tags },
-  { href: '/importar', label: 'Importar e exportar', Icon: FileUp },
-  { href: '/configuracoes', label: 'Configurações', Icon: Settings },
+  { href: '/amigos', label: 'Amigos', Icon: Users },
 ]
 
-function Item({ href, label, Icon, pathname }: (typeof PRINCIPAL)[number] & { pathname: string }) {
-  const ativo = estaAtivo(href, pathname)
+function Item({ href, label, Icon, ativo }: (typeof PRINCIPAL)[number] & { ativo: boolean }) {
   return (
     <Link
       href={href}
       aria-current={ativo ? 'page' : undefined}
       className={cn(
-        'flex h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors',
+        'flex h-11 shrink-0 items-center gap-3 rounded-[10px] px-3 text-sm transition-colors',
         ativo ? 'bg-primary/20 font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'
       )}
     >
@@ -49,9 +42,10 @@ function Item({ href, label, Icon, pathname }: (typeof PRINCIPAL)[number] & { pa
   )
 }
 
-export function AppSidebar({ conta, signOut }: { conta: ContaDoUsuario; signOut: () => Promise<void> }) {
-  const pathname = usePathname()
+export function AppSidebar({ conta }: { conta: ContaDoUsuario }) {
+  const ativo = itemAtivoNaSidebar(usePathname())
   const { abrir } = useQuickAdd()
+  const nome = nomeDaConta(conta)
 
   return (
     <aside className="sticky top-0 hidden h-dvh w-[232px] shrink-0 flex-col gap-4 border-r border-border bg-card px-4 py-5 lg:flex">
@@ -63,27 +57,27 @@ export function AppSidebar({ conta, signOut }: { conta: ContaDoUsuario; signOut:
         Adicionar item
       </Button>
       <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-2">
-        <nav aria-label="Navegação principal" className="flex flex-col gap-1">
+        <nav aria-label="Navegação principal" className="flex flex-col gap-0.5">
           {PRINCIPAL.map((l) => (
-            <Item key={l.href} {...l} pathname={pathname} />
+            <Item key={l.href} {...l} ativo={ativo === l.href} />
           ))}
         </nav>
-        <div role="separator" className="h-px shrink-0 bg-border" />
-        <nav aria-label="Mais" className="flex flex-col gap-1">
-          {SECUNDARIA.map((l) => (
-            <Item key={l.href} {...l} pathname={pathname} />
+        <nav aria-label="Você" className="flex flex-col gap-0.5">
+          <span aria-hidden className="px-3 pb-1.5 text-[11px] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+            Você
+          </span>
+          {VOCE.map((l) => (
+            <Item key={l.href} {...l} ativo={ativo === l.href} />
           ))}
         </nav>
       </div>
-      <div className="flex shrink-0 items-center gap-3 border-t border-border pt-3">
+      <Link href="/perfil" className="flex shrink-0 items-center gap-2.5 rounded-b-lg border-t border-border pt-3.5">
         <Avatar apelido={conta.apelido ?? conta.email} nome={conta.nome} url={conta.avatarUrl} size={40} />
-        <div className="flex min-w-0 flex-col">
-          <span className="truncate text-xs text-muted-foreground">{conta.email}</span>
-          <form action={signOut}>
-            <button className="h-8 text-left text-sm text-link hover:underline">Sair</button>
-          </form>
-        </div>
-      </div>
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate text-sm font-semibold text-foreground">{nome}</span>
+          <span className="truncate text-xs text-muted-foreground">Ver perfil e ajustes</span>
+        </span>
+      </Link>
     </aside>
   )
 }

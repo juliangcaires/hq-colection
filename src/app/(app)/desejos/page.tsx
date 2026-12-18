@@ -9,6 +9,7 @@ import { agruparDesejosPorSerie, lerOrdemDesejos, ordenarDesejos, type OrdemDese
 import { ordenarACaminho, separarACaminho } from '@/lib/a-caminho'
 import { FUSO_DO_APP, hojeIso } from '@/lib/datas'
 import { ACaminhoSecao } from '@/components/itens/a-caminho-secao'
+import { AbasDaColecao } from '@/components/colecao/abas-da-colecao'
 
 type SearchParams = {
   ordem?: string
@@ -100,8 +101,9 @@ export default async function DesejosPage({
   return (
     <div className="flex flex-col gap-4">
       <ScrollRestore />
+      <h1 className="font-heading text-[28px] font-extrabold tracking-tight text-foreground">Coleção</h1>
+      <AbasDaColecao ativa="/desejos" />
       <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-        <h1 className="font-heading text-[32px] font-extrabold tracking-tight text-foreground">Desejos</h1>
         <div className="flex flex-wrap gap-2 text-sm">
           <span className="inline-flex h-8 items-center gap-1.5 rounded-full border border-dashed border-warning px-3 text-warning-text">
             <strong className="font-heading">{totalDesejos}</strong> {totalDesejos === 1 ? 'item' : 'itens'}

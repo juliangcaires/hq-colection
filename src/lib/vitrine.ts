@@ -12,7 +12,8 @@ import type { EstadoItem, TipoObra } from '@/lib/types'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Cliente = SupabaseClient<any>
 
-export type FonteVitrine = { tipo: 'link'; token: string } | { tipo: 'amigo'; apelido: string }
+/** `previa` é o próprio dono vendo a vitrine como os amigos veem ("Ver como amigo", 0049). */
+export type FonteVitrine = { tipo: 'link'; token: string } | { tipo: 'amigo'; apelido: string } | { tipo: 'previa' }
 export type SecaoVitrine = 'colecao' | 'lidos' | 'desejos' | 'ranking' | 'serie'
 
 export type ResumoVitrine = {
@@ -63,16 +64,20 @@ export type SerieVitrine = {
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v))
 
 function rpc(fonte: FonteVitrine, nome: 'resumo' | 'itens' | 'series' | 'capa'): string {
-  return `${fonte.tipo === 'link' ? 'link' : 'amigo'}_${nome}`
+  return `${fonte.tipo}_${nome}`
 }
 
 function identificador(fonte: FonteVitrine): Record<string, string> {
-  return fonte.tipo === 'link' ? { p_token: fonte.token } : { p_apelido: fonte.apelido }
+  if (fonte.tipo === 'link') return { p_token: fonte.token }
+  if (fonte.tipo === 'amigo') return { p_apelido: fonte.apelido }
+  return {}
 }
 
 /** Caminho base das páginas desta fonte (`/c/<token>` ou `/amigos/<apelido>`). */
 export function baseDaFonte(fonte: FonteVitrine): string {
-  return fonte.tipo === 'link' ? `/c/${fonte.token}` : `/amigos/${encodeURIComponent(fonte.apelido)}`
+  if (fonte.tipo === 'link') return `/c/${fonte.token}`
+  if (fonte.tipo === 'amigo') return `/amigos/${encodeURIComponent(fonte.apelido)}`
+  return '/perfil/como-amigo'
 }
 
 export async function carregarResumo(supabase: Cliente, fonte: FonteVitrine): Promise<ResumoVitrine | null> {
@@ -154,6 +159,8 @@ export function urlDeCapaDaVitrine(fonte: FonteVitrine, capa: string | null): st
   if (!capa) return null
   if (capa.startsWith('pub/')) return urlPublicaDeCapa(capa) || null
   if (!ARQUIVO_DE_CAPA.test(capa)) return null
+  // Na prévia a capa é do próprio usuário: vale a rota de sempre.
+  if (fonte.tipo === 'previa') return `/api/capa/${capa}`
   return `${baseDaFonte(fonte)}/capa/${capa}`
 }
 

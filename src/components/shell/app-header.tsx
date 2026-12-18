@@ -1,14 +1,13 @@
 'use client'
 
-import { useState } from 'react'
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { Search } from 'lucide-react'
-import { Avatar } from '@/components/ui/avatar'
 import { Sino } from './sino'
-import { AccountSheet, type ContaDoUsuario } from './account-sheet'
 
-export function AppHeader({ conta: dados, signOut }: { conta: ContaDoUsuario; signOut: () => Promise<void> }) {
-  const [conta, setConta] = useState(false)
+/** Cabeçalho do celular. O Perfil tem o próprio topo (compartilhar e configurações), então aqui some. */
+export function AppHeader() {
+  if (usePathname() === '/perfil') return null
 
   return (
     <header className="flex items-center justify-between px-5 pt-3 lg:hidden">
@@ -16,24 +15,11 @@ export function AppHeader({ conta: dados, signOut }: { conta: ContaDoUsuario; si
         Minha Coleção
       </Link>
       <div className="flex items-center gap-1">
-        <Link
-          href="/colecao"
-          aria-label="Buscar na coleção"
-          className="flex size-11 items-center justify-center rounded-full text-foreground"
-        >
+        <Link href="/colecao" aria-label="Buscar na coleção" className="flex size-11 items-center justify-center rounded-full text-foreground">
           <Search className="size-5" aria-hidden />
         </Link>
         <Sino />
-        <button
-          type="button"
-          onClick={() => setConta(true)}
-          aria-label="Abrir menu da conta"
-          className="flex size-11 items-center justify-center rounded-full"
-        >
-          <Avatar apelido={dados.apelido ?? dados.email} nome={dados.nome} url={dados.avatarUrl} size={36} />
-        </button>
       </div>
-      <AccountSheet open={conta} onOpenChange={setConta} conta={dados} signOut={signOut} />
     </header>
   )
 }

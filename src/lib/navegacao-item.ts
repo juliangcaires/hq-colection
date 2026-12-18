@@ -15,6 +15,7 @@ const ROTULOS_ORIGEM: Record<string, string> = {
   serie: 'Série',
   series: 'Séries',
   emprestimos: 'Empréstimos',
+  perfil: 'Perfil',
 }
 
 /**

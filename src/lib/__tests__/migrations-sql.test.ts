@@ -30,7 +30,7 @@ beforeAll(async () => {
     create function storage.foldername(n text) returns text[] language sql as $$ select string_to_array(n,'/') $$;
     create role authenticated; create role anon;
   `)
-  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed', '0045_notificacao_amigo_leu', '0046_reacoes', '0047_leitura_antiga_sem_post', '0048_foto_na_leitura_da_serie']) {
+  for (const f of ['0001_init', '0002_editora_vira_tag', '0003_busca_capa_serie', '0004_serie_tem_numeracao', '0005_remove_view_tags_efetivas', '0006_integridade_indices_e_limites', '0007_funcoes_transacionais_e_resumo', '0008_nota_meia_estrela_e_critica', '0009_nota_e_critica_da_serie', '0010_serie_lida_e_lido_em', '0011_catalogo_edicoes', '0012_capas_compartilhadas', '0013_compartilhamento', '0014_amigos_presentes_emprestimos', '0016_foto_de_perfil', '0017_capa_variante', '0018_feed_amigos', '0019_notas_entre_amigos', '0020_casar_obra_por_isbn_e_manual', '0021_escopo_amigos_notas_padrao', '0022_chave_obra_edicao_luxo', '0023_ranking_amigos', '0024_spoiler_na_critica', '0025_releitura_e_diario', '0026_favoritos_series', '0027_progresso_por_serie', '0028_listas_curadas', '0029_leituras_blindar_update', '0030_melhor_volume_da_serie', '0031_feed_desfazer_e_nota_do_grupo', '0032_feed_capa_do_melhor_volume', '0033_notificacoes', '0034_push_endpoint_e_aviso_de_ex_amigo', '0035_li_hoje_lote_no_feed', '0036_favoritos_com_volumes_avulsos', '0037_favoritos_no_link_publico', '0038_estado_a_caminho', '0039_a_caminho_por_compra', '0040_amigos_de_amigos', '0041_capa_variante_avulsa', '0042_mesma_obra_outras_edicoes', '0043_foto_na_critica', '0044_foto_no_lote_do_feed', '0045_notificacao_amigo_leu', '0046_reacoes', '0047_leitura_antiga_sem_post', '0048_foto_na_leitura_da_serie', '0049_ver_como_amigo']) {
     await db.exec(readFileSync(path.join(PASTA, `${f}.sql`), 'utf8'))
   }
   await db.exec(`
@@ -6562,5 +6562,68 @@ describe('foto da leitura da série (migration 0048)', () => {
     const sql = readFileSync(path.join(PASTA, '0048_foto_na_leitura_da_serie.sql'), 'utf8')
     expect(sql).toContain('revoke all on function feed_listar(int, timestamptz) from public, anon;')
     expect(sql).toContain('revoke all on function feed_foto_serie(uuid) from public, anon;')
+  })
+})
+
+describe('ver como amigo (migration 0049)', () => {
+  const PREVIA_AMIGO = '88888888-8888-8888-8888-888888888888'
+  let serie: string
+
+  async function como<T>(uid: string, fn: () => Promise<T>): Promise<T> {
+    await db.query(`select set_config('app.uid','${uid}',false)`)
+    try {
+      return await fn()
+    } finally {
+      await db.query(`select set_config('app.uid','${U}',false)`)
+    }
+  }
+  const mkItem = async (extra: object) =>
+    (await db.query<{ id: string }>(`select item_salvar(null, $1::jsonb, '{}') id`, [JSON.stringify({ titulo: 'Item', tipo: 'hq', ...extra })])).rows[0].id
+  const linhas = async (sql: string, args: unknown[] = []) => (await db.query<Record<string, unknown>>(sql, args)).rows
+
+  beforeAll(async () => {
+    await db.query(`reset role`)
+    await db.query(`insert into auth.users values ('${PREVIA_AMIGO}') on conflict do nothing`)
+    await db.exec(`delete from amizades; delete from itens; delete from series; delete from perfis;`)
+    await db.query(`set role authenticated`)
+    await db.query(`insert into perfis(user_id, apelido, nome_exibicao) values ($1, 'ana', 'Ana')`, [U])
+    await como(PREVIA_AMIGO, () => db.query(`insert into perfis(user_id, apelido) values ($1, 'duda')`, [PREVIA_AMIGO]))
+    const pedido = await como(PREVIA_AMIGO, async () => (await db.query<{ id: string }>(`select amizade_solicitar('ana') id`)).rows[0].id)
+    await db.query(`select amizade_responder($1, true)`, [pedido])
+    serie = (await db.query<{ id: string }>(`insert into series(user_id,nome,tipo) values ($1,'Saga','hq') returning id`, [U])).rows[0].id
+    await mkItem({ titulo: 'Na estante', estado: 'comprado', serie_id: serie, numero_volume: 1 })
+    const desejo = await mkItem({ titulo: 'Quero', estado: 'desejo' })
+    await db.query(`select amigos_escopo_atualizar(array['colecao','series','desejos'])`)
+    await como(PREVIA_AMIGO, () => db.query(`select presente_marcar($1)`, [desejo]))
+  })
+
+  it('mostra o mesmo que o amigo vê, sem nunca revelar a reserva do presente', async () => {
+    const doAmigo = await como(PREVIA_AMIGO, () => linhas(`select * from amigo_itens('ana', 'desejos')`))
+    const meus = await linhas(`select * from previa_itens('desejos')`)
+    expect(doAmigo[0].reservado).toBe(true)
+    expect(meus.map((r) => r.titulo)).toEqual(doAmigo.map((r) => r.titulo))
+    expect(meus.every((r) => r.reservado === false && r.reservado_por_mim === false)).toBe(true)
+  })
+
+  it('respeita o escopo dos amigos, seção por seção', async () => {
+    expect((await linhas(`select * from previa_itens('colecao')`)).map((r) => r.titulo)).toEqual(['Na estante'])
+    expect(await linhas(`select * from previa_itens('lidos')`)).toEqual([])
+    expect((await linhas(`select * from previa_series()`)).map((r) => r.nome)).toEqual(['Saga'])
+    const { r } = (await linhas(`select previa_resumo() r`))[0] as { r: { nome: string; escopo: string[]; lidos: number | null } }
+    expect(r.nome).toBe('Ana')
+    expect(r.lidos).toBeNull()
+  })
+
+  it('favoritos seguem as regras do perfil do amigo', async () => {
+    await db.query(`select favoritos_salvar($1::jsonb)`, [JSON.stringify([{ tipo: 'serie', id: serie }])])
+    expect((await linhas(`select * from previa_favoritos()`)).map((r) => r.nome)).toEqual(['Saga'])
+  })
+
+  it('cada um só vê a própria prévia; sem perfil, nada', async () => {
+    await como(PREVIA_AMIGO, async () => expect(await linhas(`select * from previa_itens('colecao')`)).toEqual([]))
+    await como(OUTRO, async () => {
+      expect((await linhas(`select previa_resumo() r`))[0].r).toBeNull()
+      expect(await linhas(`select * from previa_itens('colecao')`)).toEqual([])
+    })
   })
 })
