@@ -14,6 +14,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { buscarVolumesParaLiHoje, registrarLeiturasEmLote } from '@/app/(app)/itens/actions'
 import { OpcaoLeituraAntiga } from '@/components/itens/opcao-leitura-antiga'
+import { OpcaoEmLinha } from '@/components/itens/opcao-em-linha'
 import { FUSO_DO_APP, hojeIso } from '@/lib/datas'
 import {
   avaliacaoVazia,
@@ -186,7 +187,7 @@ export function LiHoje({ className }: { className?: string }) {
     startGravacao(async () => {
       try {
         const r = desembrulhar(
-          await registrarLeiturasEmLote({ data, itens: montarItensDoLote(selecionados.map((v) => v.id), avs), semPost: antiga })
+          await registrarLeiturasEmLote({ data, itens: montarItensDoLote(selecionados.map((v) => v.id), avs, new Set(Object.keys(fts))), semPost: antiga })
         )
         // Leituras gravadas; agora as fotos, uma de cada vez (cada uma já reduzida no navegador).
         const falharam: string[] = []
@@ -369,10 +370,6 @@ export function LiHoje({ className }: { className?: string }) {
                     placeholder="O que você achou da leitura? (opcional)"
                     className="rounded-xl bg-surface-2"
                   />
-                  <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-                    <Checkbox checked={av.spoiler} onCheckedChange={(v) => mudar(atual.id, { spoiler: v === true })} />
-                    Contém spoiler
-                  </label>
                 </div>
 
                 <CampoFotoDaCritica
@@ -383,6 +380,14 @@ export function LiHoje({ className }: { className?: string }) {
                   desabilitado={gravando}
                   onNova={(f) => mudarFoto(atual.id, f)}
                   onRemover={() => mudarFoto(atual.id, null)}
+                />
+
+                <OpcaoEmLinha
+                  titulo="Tem spoiler"
+                  descricao="Crítica e foto ficam borradas para os amigos"
+                  marcada={av.spoiler}
+                  onMudar={(v) => mudar(atual.id, { spoiler: v })}
+                  desabilitado={gravando}
                 />
 
                 {ultimo && (

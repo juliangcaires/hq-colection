@@ -4,6 +4,7 @@ import { AppSidebar } from '@/components/shell/app-sidebar'
 import { BottomNav } from '@/components/shell/bottom-nav'
 import { QuickAddProvider } from '@/components/quick-add/quick-add-provider'
 import { NotificacoesProvider } from '@/components/shell/notificacoes-provider'
+import { FeedAtivoProvider } from '@/components/shell/feed-ativo'
 import { contarNaoLidas } from '@/lib/notificacoes'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -13,7 +14,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const email = typeof data?.claims.email === 'string' ? data.claims.email : undefined
   const userId = data?.claims.sub
   const [{ data: perfil }, naoLidas, novosNoFeed] = userId
-    ? await Promise.all([supabase.from('perfis').select('apelido, nome_exibicao, avatar_url').eq('user_id', userId).maybeSingle(), contarNaoLidas(supabase),
+    ? await Promise.all([supabase.from('perfis').select('apelido, nome_exibicao, avatar_url, feed_ativo').eq('user_id', userId).maybeSingle(), contarNaoLidas(supabase),
         // Sem a migration 0050 a função não existe: vale zero.
         supabase.rpc('feed_novos_contar').then(({ data }) => Number(data ?? 0)),
       ])
@@ -21,19 +22,21 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const conta = { email, apelido: perfil?.apelido ?? null, nome: perfil?.nome_exibicao ?? null, avatarUrl: perfil?.avatar_url ?? null }
 
   return (
-    <NotificacoesProvider inicial={naoLidas}>
-      <QuickAddProvider>
-        <div className="flex min-h-screen">
-          <AppSidebar conta={conta} novosNoFeed={novosNoFeed} />
-          <div className="flex min-w-0 flex-1 flex-col">
-            <AppHeader />
-            <main className="mx-auto w-full max-w-[1160px] flex-1 px-5 pt-3 pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+16px)] lg:px-10 lg:py-7">
-              {children}
-            </main>
+    <FeedAtivoProvider ativo={perfil?.feed_ativo === true}>
+      <NotificacoesProvider inicial={naoLidas}>
+        <QuickAddProvider>
+          <div className="flex min-h-screen">
+            <AppSidebar conta={conta} novosNoFeed={novosNoFeed} />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <AppHeader />
+              <main className="mx-auto w-full max-w-[1160px] flex-1 px-5 pt-3 pb-[calc(var(--nav-h)+env(safe-area-inset-bottom)+16px)] lg:px-10 lg:py-7">
+                {children}
+              </main>
+            </div>
           </div>
-        </div>
-        <BottomNav conta={conta} />
-      </QuickAddProvider>
-    </NotificacoesProvider>
+          <BottomNav conta={conta} />
+        </QuickAddProvider>
+      </NotificacoesProvider>
+    </FeedAtivoProvider>
   )
 }

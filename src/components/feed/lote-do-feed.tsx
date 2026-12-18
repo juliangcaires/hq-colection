@@ -1,6 +1,6 @@
 'use client'
 
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import Image from 'next/image'
 import { ChevronDown } from 'lucide-react'
 import { Estrelas } from '@/components/ui/estrelas'
@@ -25,11 +25,47 @@ function Miniatura({ volume, className }: { volume: VolumeDoLoteNoFeed; classNam
   )
 }
 
-/** Foto da crítica do volume (0044), se houver; borrada para os outros quando a crítica é spoiler. */
-function FotoDoVolume({ volume, proprio }: { volume: VolumeDoLoteNoFeed; proprio: boolean }) {
-  const url = urlDaFotoDoFeed(volume.itemId, volume.fotoVersao)
-  if (!url) return null
-  return <FotoDaCritica src={url} spoiler={volume.fotoSpoiler} proprio={proprio} className="mt-1 max-w-sm" />
+/** As fotos do lote (0044), com o número do volume: carrossel no celular, duas colunas no desktop. */
+function FotosDoLote({ volumes, proprio }: { volumes: VolumeDoLoteNoFeed[]; proprio: boolean }) {
+  const [atual, setAtual] = useState(0)
+  const fotos = volumes.flatMap((v) => {
+    const src = urlDaFotoDoFeed(v.itemId, v.fotoVersao)
+    return src ? [{ v, src }] : []
+  })
+  if (fotos.length === 0) return null
+
+  return (
+    <div className="flex flex-col gap-2">
+      <ul
+        aria-label="Fotos dos volumes"
+        onScroll={(e) => {
+          const el = e.currentTarget
+          const passo = el.scrollWidth / fotos.length
+          setAtual(Math.round(el.scrollLeft / passo))
+        }}
+        className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto lg:grid lg:grid-cols-2 lg:overflow-visible"
+      >
+        {fotos.map(({ v, src }) => (
+          <li key={v.itemId} className={cn('shrink-0 snap-center lg:w-auto', fotos.length === 1 ? 'w-full' : 'w-[82%]')}>
+            <FotoDaCritica
+              key={src}
+              src={src}
+              spoiler={v.fotoSpoiler}
+              proprio={proprio}
+              selo={v.numeroVolume === null ? undefined : `#${String(v.numeroVolume).replace('.', ',')}`}
+            />
+          </li>
+        ))}
+      </ul>
+      {fotos.length > 1 && (
+        <div aria-hidden className="flex justify-center gap-1.5 lg:hidden">
+          {fotos.map(({ v }, i) => (
+            <span key={v.itemId} className={cn('size-1.5 rounded-full', i === atual ? 'bg-primary' : 'bg-border-strong')} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
 }
 
 /**
@@ -47,8 +83,17 @@ export function LoteDoFeed({ post, volumes, aberto, onAberto, onFoto }: { post: 
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-end gap-3.5">
-        {/* Leque: de −10° a 10°, da esquerda para a direita. */}
+      <div className={cn('flex gap-3.5', comFoto > 0 ? 'flex-col' : 'items-end')}>
+        {comFoto > 0 ? (
+          <ul className="flex gap-2 overflow-x-auto" aria-label="Capas dos volumes">
+            {volumes.map((v) => (
+              <li key={v.itemId} className="shrink-0">
+                <Miniatura volume={v} className="h-[84px] w-14" />
+              </li>
+            ))}
+          </ul>
+        ) : (
+        /* Leque: de −10° a 10°, da esquerda para a direita. */
         <ul className="relative h-28 w-[150px] shrink-0 sm:w-[170px]" aria-label="Capas dos volumes">
           {capas.map((v, i) => {
             const t = capas.length === 1 ? 0.5 : i / (capas.length - 1)
@@ -59,6 +104,7 @@ export function LoteDoFeed({ post, volumes, aberto, onAberto, onFoto }: { post: 
             )
           })}
         </ul>
+        )}
         <div className="flex min-w-0 flex-col gap-1">
           <h3 className="font-heading text-[19px] leading-tight font-extrabold break-words text-foreground">{titulo}</h3>
           <p className="text-[13px] text-muted-foreground">
@@ -79,12 +125,14 @@ export function LoteDoFeed({ post, volumes, aberto, onAberto, onFoto }: { post: 
           >
             <span>
               {aberto ? 'Esconder os volumes' : 'Ver notas de cada volume'}
-              {!aberto && comFoto > 0 && <span className="text-muted-foreground">{` · ${comFoto} ${comFoto === 1 ? 'foto' : 'fotos'}`}</span>}
+              {comFoto > 0 && <span className="text-muted-foreground">{` · ${comFoto} ${comFoto === 1 ? 'foto' : 'fotos'}`}</span>}
             </span>
             <ChevronDown aria-hidden className={cn('size-4 shrink-0 transition-transform', aberto && 'rotate-180')} />
           </button>
         </div>
       </div>
+
+      <FotosDoLote volumes={volumes} proprio={post.proprio} />
 
       {aberto && (
         <ul id={idLista} className="flex flex-col gap-3">
@@ -103,7 +151,6 @@ export function LoteDoFeed({ post, volumes, aberto, onAberto, onFoto }: { post: 
                   </div>
                 )}
                 {v.critica && <CriticaSpoiler texto={v.critica} spoiler={v.criticaSpoiler} proprio={post.proprio} textoClassName="text-xs" />}
-                <FotoDoVolume key={v.fotoVersao} volume={v} proprio={post.proprio} />
                 {post.proprio && onFoto && (
                   <EditarFotoDoPost
                     itemId={v.itemId}

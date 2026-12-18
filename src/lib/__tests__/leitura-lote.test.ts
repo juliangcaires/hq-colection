@@ -68,6 +68,10 @@ describe('o que vai para o banco', () => {
       { item_id: 'c' },
     ])
   })
+  it('spoiler de quem só anexou foto vai, para a foto não sair aberta', () => {
+    expect(montarItensDoLote(['a'], { a: { nota: null, critica: '', spoiler: true } }, new Set(['a']))).toEqual([{ item_id: 'a', critica_spoiler: true }])
+  })
+
   it('spoiler sem crítica não vai; nota sozinha vai sem crítica', () => {
     expect(montarItensDoLote(['a', 'b'], { a: { nota: null, critica: ' ', spoiler: true }, b: { nota: 2, critica: '', spoiler: true } })).toEqual([
       { item_id: 'a' },

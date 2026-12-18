@@ -74,9 +74,9 @@ export type ItemDoLote = { item_id: string; nota?: number; critica?: string; cri
 
 /**
  * O que vai para o banco, na ordem dos volumes do passo a passo. Volume sem nota nem crítica (ou "Pulado") vai só com o
- * id: o banco o marca como lido e mantém o que ele já tinha. Spoiler só vale com crítica.
+ * id: o banco o marca como lido e mantém o que ele já tinha. Spoiler só vale com crítica ou foto para esconder.
  */
-export function montarItensDoLote(ids: string[], avaliacoes: Record<string, AvaliacaoDoVolume>): ItemDoLote[] {
+export function montarItensDoLote(ids: string[], avaliacoes: Record<string, AvaliacaoDoVolume>, comFoto: ReadonlySet<string> = new Set()): ItemDoLote[] {
   return ids.map((id) => {
     const a = avaliacoes[id] ?? avaliacaoVazia()
     const critica = a.critica.trim()
@@ -85,6 +85,8 @@ export function montarItensDoLote(ids: string[], avaliacoes: Record<string, Aval
     if (critica) {
       item.critica = critica
       item.critica_spoiler = a.spoiler
+    } else if (a.spoiler && comFoto.has(id)) {
+      item.critica_spoiler = true
     }
     return item
   })

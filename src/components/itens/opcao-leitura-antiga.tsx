@@ -1,7 +1,6 @@
 'use client'
 
-import { Checkbox } from '@/components/ui/checkbox'
-import { cn } from '@/lib/utils'
+import { OpcaoEmLinha } from '@/components/itens/opcao-em-linha'
 
 /**
  * "Leitura antiga": registra a leitura (data, nota e crítica) sem criar post no feed dos amigos (0047).
@@ -18,10 +17,5 @@ export function OpcaoLeituraAntiga({
   desabilitado?: boolean
   className?: string
 }) {
-  return (
-    <label className={cn('flex min-h-11 cursor-pointer items-center gap-2 text-sm text-muted-foreground', className)}>
-      <Checkbox checked={marcada} disabled={desabilitado} onCheckedChange={(v) => onMudar(v === true)} />
-      Leitura antiga — não publicar no feed
-    </label>
-  )
+  return <OpcaoEmLinha titulo="Leitura antiga" descricao="Não publicar no feed" marcada={marcada} onMudar={onMudar} desabilitado={desabilitado} className={className} />
 }
