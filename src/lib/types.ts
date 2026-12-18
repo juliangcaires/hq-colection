@@ -37,6 +37,9 @@ export type Serie = {
   busca_atualizado_em: string | null
   created_at: string
   updated_at: string
+  /** Foto da leitura da série (0048): caminho no bucket `capas`. Ausentes sem a migration. */
+  critica_foto?: string | null
+  critica_foto_spoiler?: boolean
 }
 
 export type SerieComTags = Serie & { tags: Tag[] }

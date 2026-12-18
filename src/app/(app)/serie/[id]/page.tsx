@@ -16,6 +16,8 @@ import { SerieProgress } from '@/components/series/serie-progress'
 import { ProgressoDaSerieBarra } from '@/components/series/progresso-da-serie'
 import { calcularProgressoDaSerie } from '@/lib/progresso-serie'
 import { AvaliarSerie } from '@/components/series/avaliar-serie'
+import { EditorDaFoto } from '@/components/itens/editor-da-foto'
+import { urlDaFotoPropria } from '@/lib/foto-critica'
 import { MarcarSerieLidaDialog } from '@/components/series/marcar-serie-lida-dialog'
 import { VolumesGrid } from '@/components/series/volumes-grid'
 import { AmigosDaObra } from '@/components/amigos/amigos-da-obra'
@@ -153,6 +155,8 @@ export default async function SeriePage({ params }: { params: Promise<{ id: stri
           resumo={resumoMarcacao}
           temNumeracao={Boolean(serie.tem_numeracao)}
           furos={volumesFaltantes}
+          temFoto={Boolean(serie.critica_foto)}
+          criticaPrivada={Boolean(serie.critica_privada)}
         />
         </div>
       )}
@@ -169,7 +173,18 @@ export default async function SeriePage({ params }: { params: Promise<{ id: stri
         lidos={lidos}
         lidosSemCritica={principais.filter((i) => i.estado === 'lido' && !i.critica).length}
         lidosComCritica={principais.filter((i) => i.estado === 'lido' && i.critica).length}
-      />
+      >
+        {/* A foto é da leitura: aparece com volume lido (ou se já houver uma, para poder tirar). */}
+        {(lidos > 0 || serie.critica_foto) && (
+          <EditorDaFoto
+            key={JSON.stringify([serie.critica_foto, serie.critica_foto_spoiler])}
+            alvo={{ tipo: 'serie', id }}
+            fotoAtual={urlDaFotoPropria(serie.critica_foto)}
+            spoilerAtual={serie.critica_foto_spoiler === true}
+            aviso={serie.critica_privada ? 'Crítica privada: a foto fica salva, mas não aparece no feed.' : null}
+          />
+        )}
+      </AvaliarSerie>
 
       <AmigosDaObra avaliacoes={amigos} rotulo="série" />
 

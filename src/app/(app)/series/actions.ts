@@ -84,9 +84,16 @@ export async function updateSerie(id: string, input: SerieInput) {
 
 async function deleteSerieImpl(id: string) {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('series').delete().eq('id', id).select('id')
+  const { data, error } = await supabase.from('series').delete().eq('id', id).select('*')
   if (error) throw new Error(error.message)
   if (!data || data.length === 0) throw new ErroDeNegocio('Série não encontrada')
+  // Foto da leitura da série (0048): o arquivo vai junto, para não ficar órfão no storage. `*` porque sem a
+  // migration a coluna não existe e excluir a série tem de continuar funcionando.
+  const foto = (data[0] as { critica_foto?: string | null }).critica_foto
+  if (foto) {
+    const { error: erroFoto } = await supabase.storage.from('capas').remove([foto])
+    if (erroFoto) console.error('[foto da série] não removeu o arquivo', foto, erroFoto.message)
+  }
   revalidatePath('/colecao')
   revalidatePath('/desejos')
   revalidatePath('/series')

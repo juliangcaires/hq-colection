@@ -19,6 +19,10 @@ import {
 } from '@/app/(app)/itens/actions'
 import { desembrulhar } from '@/lib/resultado'
 import { formatarNota } from '@/lib/nota'
+import { CampoFotoDaCritica, type FotoNova } from '@/components/itens/campo-foto-da-critica'
+import { OpcaoFotoComSpoiler } from '@/components/itens/opcao-foto-com-spoiler'
+import { enviarFotoDaSerie } from '@/lib/foto-critica-envio'
+import { removerFotoDaSerie } from '@/app/(app)/itens/foto-critica-actions'
 
 const MAX_FUROS_EXIBIDOS = 12
 
@@ -39,7 +43,7 @@ export type ResumoVolumesSerie = {
 }
 
 /**
- * "Marcar série como lida": mostra o que vai acontecer, pede nota e crítica (opcionais) e onde aplicar.
+ * "Marcar série como lida": mostra o que vai acontecer, pede nota, crítica e foto da leitura (opcionais) e onde aplicar.
  * Tudo roda numa função SQL transacional; depois do toast há "Desfazer".
  */
 export function MarcarSerieLidaDialog({
@@ -48,6 +52,8 @@ export function MarcarSerieLidaDialog({
   resumo,
   temNumeracao,
   furos,
+  temFoto,
+  criticaPrivada,
 }: {
   serieId: string
   serieNome: string
@@ -55,6 +61,9 @@ export function MarcarSerieLidaDialog({
   temNumeracao: boolean
   /** Números que faltam na coleção (só faz sentido em série numerada). */
   furos: number[]
+  /** A série já tem foto da leitura (0048): escolher outra substitui. */
+  temFoto: boolean
+  criticaPrivada: boolean
 }) {
   const router = useRouter()
   const [aberto, setAberto] = useState(false)
@@ -62,16 +71,25 @@ export function MarcarSerieLidaDialog({
   const [critica, setCritica] = useState('')
   const [modo, setModo] = useState<ModoMarcacaoSerie>('serie_e_sem_nota')
   const [antiga, setAntiga] = useState(false)
+  const [foto, setFoto] = useState<FotoNova | null>(null)
+  const [fotoComSpoiler, setFotoComSpoiler] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   const textoCritica = critica.trim()
   const furosExibidos = furos.slice(0, MAX_FUROS_EXIBIDOS)
 
-  function desfazer(snapshot: ResumoMarcacaoSerie['snapshot']) {
+  function trocarFoto(nova: FotoNova | null) {
+    if (foto) URL.revokeObjectURL(foto.url)
+    setFoto(nova)
+  }
+
+  /** `fotoNaSerie`: 'nova' (a série não tinha: sai junto) ou 'substituida' (a anterior já foi apagada: fica a nova). */
+  function desfazer(snapshot: ResumoMarcacaoSerie['snapshot'], fotoNaSerie: 'nova' | 'substituida' | null) {
     startTransition(async () => {
       try {
         desembrulhar(await desfazerMarcacaoSerie(snapshot))
-        toast.success('Marcação desfeita')
+        if (fotoNaSerie === 'nova') desembrulhar(await removerFotoDaSerie(serieId))
+        toast.success(fotoNaSerie === 'substituida' ? 'Marcação desfeita. A foto nova continua na série.' : 'Marcação desfeita')
         router.refresh()
       } catch (e) {
         toast.error(e instanceof Error ? e.message : 'Não foi possível desfazer')
@@ -91,13 +109,20 @@ export function MarcarSerieLidaDialog({
             semPost: antiga,
           }),
         )
+        // A foto vai depois da leitura gravada: se falhar, os volumes e a avaliação já estão salvos.
+        const envio = comAvaliacao && foto ? await enviarFotoDaSerie(serieId, foto, fotoComSpoiler) : null
+        const fotoNaSerie = envio?.versao ? (temFoto ? 'substituida' : 'nova') : null
         setAberto(false)
         setNota(null)
         setCritica('')
         setAntiga(false)
+        if (envio?.versao) setFoto(null)
+        else trocarFoto(null)
+        setFotoComSpoiler(false)
+        if (envio?.erro) toast.error(`A série foi marcada, mas a foto não foi enviada: ${envio.erro} Anexe de novo na página da série.`)
         toast.success(`${plural(r.marcados, 'volume marcado', 'volumes marcados')} como lido${r.marcados === 1 ? '' : 's'}`, {
           duration: 10_000,
-          action: { label: 'Desfazer', onClick: () => desfazer(r.snapshot) },
+          action: { label: 'Desfazer', onClick: () => desfazer(r.snapshot, fotoNaSerie) },
         })
         router.refresh()
       } catch (e) {
@@ -155,6 +180,26 @@ export function MarcarSerieLidaDialog({
                 className="rounded-xl bg-surface-2"
               />
             </div>
+            <CampoFotoDaCritica
+              rotulo="Foto da leitura da série (opcional)"
+              rodape={[
+                temFoto ? 'A série já tem uma foto: escolher outra substitui.' : null,
+                criticaPrivada
+                  ? 'Crítica privada: a foto fica salva, mas não aparece no feed.'
+                  : resumo.comprados < 2
+                    ? 'No feed, ela só aparece no card que junta 2 ou mais volumes.'
+                    : 'Aparece no card da série no feed.',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              fotoAtual={null}
+              nova={foto}
+              removida={false}
+              desabilitado={isPending}
+              onNova={trocarFoto}
+              onRemover={() => trocarFoto(null)}
+            />
+            {foto && <OpcaoFotoComSpoiler marcada={fotoComSpoiler} onMudar={setFotoComSpoiler} desabilitado={isPending} />}
           </div>
 
           {textoCritica && <AvisoCritica semCritica={resumo.semCritica} comCritica={resumo.comCritica} />}
@@ -192,7 +237,7 @@ export function MarcarSerieLidaDialog({
             <Button variant="outline" onClick={() => enviar(false)} disabled={isPending || resumo.comprados === 0}>
               Pular
             </Button>
-            <Button onClick={() => enviar(true)} disabled={isPending || (nota === null && !textoCritica)}>
+            <Button onClick={() => enviar(true)} disabled={isPending || (nota === null && !textoCritica && !foto)}>
               {isPending ? 'Salvando...' : 'Marcar e salvar'}
             </Button>
           </DialogFooter>

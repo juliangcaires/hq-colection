@@ -37,6 +37,12 @@ export function urlDaFotoDoFeed(itemId: string, versao: string | null): string |
   return `/feed/foto/${itemId}?v=${encodeURIComponent(versao)}`
 }
 
+/** URL da foto da leitura da série (0048) num card do feed, pedida por um item dele. */
+export function urlDaFotoDaSerieNoFeed(itemId: string, versao: string | null): string | null {
+  if (!versao || !ARQUIVO_DE_FOTO_CRITICA.test(versao)) return null
+  return `/feed/foto-serie/${itemId}?v=${encodeURIComponent(versao)}`
+}
+
 /** URL da foto da própria crítica (página do item): a rota de capas do dono, que lê a pasta pelo login. */
 export function urlDaFotoPropria(caminho: string | null | undefined): string | null {
   const arquivo = caminho?.split('/').pop()
