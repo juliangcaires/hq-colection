@@ -69,7 +69,7 @@ function FotosDoLote({ volumes, proprio }: { volumes: VolumeDoLoteNoFeed[]; prop
 }
 
 /**
- * Corpo do card de lote do "Li hoje" (0035): as capas em leque e, recolhida por padrão, a lista com título,
+ * Corpo do card de lote do "Li hoje" (0035): as capas em leque (só com o card fechado) e, recolhida por padrão, a lista com título,
  * série, nota e crítica de cada um. A visibilidade (nota só entre amigos, spoiler fechado) já vem decidida pelo banco.
  */
 export function LoteDoFeed({ post, volumes, aberto, onAberto, onFoto }: { post: Pick<PostDoFeed, 'qtd' | 'proprio' | 'notaMedia' | 'avaliados' | 'nota' | 'critica' | 'criticaSpoiler' | 'criticaGrupo' | 'criticaGrupoSpoiler' | 'criticaGrupoVolume' | 'serieNota' | 'serieCritica'>; volumes: VolumeDoLoteNoFeed[]; aberto: boolean; onAberto: (aberto: boolean) => void; onFoto?: (mudanca: MudancaDeFoto) => void }) {
@@ -84,7 +84,8 @@ export function LoteDoFeed({ post, volumes, aberto, onAberto, onFoto }: { post: 
   return (
     <div className="flex flex-col gap-3">
       <div className={cn('flex gap-3.5', comFoto > 0 ? 'flex-col' : 'items-end')}>
-        {comFoto > 0 ? (
+        {/* Aberto, a lista abaixo já mostra a capa de cada volume. */}
+        {!aberto && (comFoto > 0 ? (
           <ul className="flex gap-2 overflow-x-auto" aria-label="Capas dos volumes">
             {volumes.map((v) => (
               <li key={v.itemId} className="shrink-0">
@@ -104,7 +105,7 @@ export function LoteDoFeed({ post, volumes, aberto, onAberto, onFoto }: { post: 
             )
           })}
         </ul>
-        )}
+        ))}
         <div className="flex min-w-0 flex-col gap-1">
           <h3 className="font-heading text-[19px] leading-tight font-extrabold break-words text-foreground">{titulo}</h3>
           <p className="text-[13px] text-muted-foreground">
